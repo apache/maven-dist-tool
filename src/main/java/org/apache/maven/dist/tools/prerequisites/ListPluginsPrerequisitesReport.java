@@ -159,7 +159,40 @@ public class ListPluginsPrerequisitesReport extends AbstractMavenReport {
 
         sink.tableRows_();
         sink.table_();
+
+        renderUnresolvedPlugins(sink, prerequisites);
+
         sink.body_();
+    }
+
+    private void renderUnresolvedPlugins(Sink sink, GetPrerequisites prerequisites) {
+        Map<String, String> unresolvedPlugins = prerequisites.getUnresolvedPlugins();
+
+        sink.section1();
+        sink.sectionTitle1();
+        sink.text("Plugins with undetermined prerequisites (" + unresolvedPlugins.size() + " / "
+                + GetPrerequisites.PLUGIN_NAMES.length + ")");
+        sink.sectionTitle1_();
+
+        if (unresolvedPlugins.isEmpty()) {
+            sink.paragraph();
+            sink.text("Prerequisites of all plugins could be determined.");
+            sink.paragraph_();
+        } else {
+            sink.list();
+            for (Map.Entry<String, String> unresolved : unresolvedPlugins.entrySet()) {
+                String pluginName = unresolved.getKey();
+                sink.listItem();
+                sink.link(prerequisites.getPluginInfoUrl(pluginName));
+                sink.text(pluginName);
+                sink.link_();
+                sink.text(": " + unresolved.getValue());
+                sink.listItem_();
+            }
+            sink.list_();
+        }
+
+        sink.section1_();
     }
 
     /** {@inheritDoc} */
