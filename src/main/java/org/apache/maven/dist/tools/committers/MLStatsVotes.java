@@ -18,13 +18,16 @@
  */
 package org.apache.maven.dist.tools.committers;
 
+import javax.inject.Named;
+import javax.inject.Singleton;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import javax.inject.Named;
-import javax.inject.Singleton;
+
 import org.apache.maven.dist.tools.committers.MavenCommittersRepository.Committer;
 import org.apache.maven.doxia.sink.Sink;
+
 import static java.util.Map.entry;
 import static java.util.Map.ofEntries;
 
