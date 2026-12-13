@@ -18,10 +18,8 @@
  */
 package org.apache.maven.dist.tools;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,8 +29,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 class CheckReportResultIT {
 
-    private static final Path ERROR_LOGS_PATH = Paths.get(
-                    System.getProperty("basedir", new File(".").getAbsolutePath()))
+    private static final Path ERROR_LOGS_PATH = Path.of(
+                    System.getProperty("basedir", Path.of(".").toAbsolutePath().toString()))
             .resolve("target")
             .resolve("dist-tool")
             .normalize();

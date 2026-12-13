@@ -18,19 +18,21 @@
  */
 package org.apache.maven.dist.tools.pgp;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.StringWriter;
-import java.net.URL;
+import java.net.URI;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Locale;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.maven.dist.tools.AbstractDistCheckReport;
 import org.apache.maven.dist.tools.ConfigurationLineInfo;
 import org.apache.maven.doxia.sink.Sink;
@@ -100,8 +102,9 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
         String downloadKeys3 = fetchUrl(DOWNLOAD_KEYS_3_URL);
 
         if (!editKeys1.equals(publishKeys2)) {
-            File failure = new File(failuresDirectory, FAILURES_FILENAME);
-            try (PrintWriter output = new PrintWriter(new FileWriter(failure))) {
+            Path failure = failuresDirectory.toPath().resolve(FAILURES_FILENAME);
+            try (PrintWriter output =
+                    new PrintWriter(new OutputStreamWriter(Files.newOutputStream(failure), Charset.defaultCharset()))) {
                 output.println("PGP KEYS files content is different: " + PUBLISH_KEYS_2_URL + " vs " + EDIT_KEYS_1_URL);
             } catch (Exception e) {
                 getLog().error("Cannot append to " + getFailuresFilename());
@@ -223,10 +226,10 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
     protected void checkArtifact(ConfigurationLineInfo request, String repoBase) {}
 
     private String fetchUrl(String url) throws MavenReportException {
-        try (InputStream in = new URL(url).openStream();
-                Reader reader = new InputStreamReader(in, "UTF-8");
+        try (InputStream in = URI.create(url).toURL().openStream();
+                Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
                 StringWriter writer = new StringWriter()) {
-            IOUtils.copy(reader, writer);
+            reader.transferTo(writer);
             return writer.toString();
         } catch (IOException ioe) {
             throw new MavenReportException("cannot fetch " + url, ioe);
