@@ -71,8 +71,11 @@ public class ListPluginsPrerequisitesReport extends AbstractMavenReport {
         sink.head_();
         sink.body();
 
+        sink.text(
+                "This report shows prerequisites of released versions, because its based on the plugin's 'Plugin Documentation' page.");
+
         sink.table();
-        int[] justif = new int[] {
+        int[] justify = new int[] {
             Sink.JUSTIFY_RIGHT,
             Sink.JUSTIFY_LEFT,
             Sink.JUSTIFY_CENTER,
@@ -80,7 +83,7 @@ public class ListPluginsPrerequisitesReport extends AbstractMavenReport {
             Sink.JUSTIFY_CENTER,
             Sink.JUSTIFY_LEFT
         };
-        sink.tableRows(justif, true);
+        sink.tableRows(justify, true);
         prerequisites.getGroupedPrequisites().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEachOrdered(plugin -> {
@@ -159,7 +162,38 @@ public class ListPluginsPrerequisitesReport extends AbstractMavenReport {
 
         sink.tableRows_();
         sink.table_();
+
+        renderUnresolvedPlugins(sink, prerequisites);
+
         sink.body_();
+    }
+
+    private void renderUnresolvedPlugins(Sink sink, GetPrerequisites prerequisites) {
+        Map<String, String> unresolvedPlugins = prerequisites.getUnresolvedPlugins();
+
+        if (unresolvedPlugins.isEmpty()) {
+            return;
+        }
+
+        sink.section1();
+        sink.sectionTitle1();
+        sink.text("Plugins with undetermined prerequisites (" + unresolvedPlugins.size() + " / "
+                + GetPrerequisites.PLUGIN_NAMES.length + ")");
+        sink.sectionTitle1_();
+
+        sink.list();
+        for (Map.Entry<String, String> unresolved : unresolvedPlugins.entrySet()) {
+            String pluginName = unresolved.getKey();
+            sink.listItem();
+            sink.link(prerequisites.getPluginInfoUrl(pluginName));
+            sink.text(pluginName);
+            sink.link_();
+            sink.text(": " + unresolved.getValue());
+            sink.listItem_();
+        }
+        sink.list_();
+
+        sink.section1_();
     }
 
     /** {@inheritDoc} */

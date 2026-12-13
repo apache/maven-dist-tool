@@ -20,6 +20,9 @@ package org.apache.maven.dist.tools.prerequisites;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -37,13 +40,17 @@ import org.jsoup.select.Elements;
  */
 public class GetPrerequisites {
     /**
+     * Plugins to check. An entry is either the plugin name, if its documentation is published under
+     * {@code https://maven.apache.org/plugins/<name>/}, or the documentation path relative to
+     * {@code https://maven.apache.org/} (ending with the plugin name), if it is not.
+     * <p>
      * TODO Currently hard code should be somehow extracted from the configuration file....
      */
     public static final String[] PLUGIN_NAMES = {
         "maven-acr-plugin",
         //        "maven-ant-plugin", // retired
         "maven-antrun-plugin",
-        "maven-archetype-plugin",
+        "archetype/maven-archetype-plugin",
         "maven-artifact-plugin",
         "maven-assembly-plugin",
         "maven-changelog-plugin",
@@ -58,8 +65,8 @@ public class GetPrerequisites {
         "maven-ear-plugin",
         // "maven-eclipse-plugin", retired
         "maven-ejb-plugin",
-        "maven-enforcer-plugin",
-        "maven-failsafe-plugin",
+        "enforcer/maven-enforcer-plugin",
+        "surefire/maven-failsafe-plugin",
         "maven-gpg-plugin",
         "maven-help-plugin",
         "maven-install-plugin",
@@ -71,39 +78,61 @@ public class GetPrerequisites {
         "maven-jdeps-plugin",
         "maven-jlink-plugin",
         "maven-jmod-plugin",
-        "maven-jxr-plugin",
+        "jxr/maven-jxr-plugin",
         // "maven-linkcheck-plugin", retired
         // "maven-patch-plugin", retired
         // "maven-pdf-plugin", retired
-        "maven-plugin-plugin",
+        "plugin-tools/maven-plugin-plugin",
         "maven-pmd-plugin",
         "maven-project-info-reports-plugin",
         "maven-rar-plugin",
-        "maven-release-plugin",
+        "maven-release/maven-release-plugin",
         "maven-remote-resources-plugin",
         // "maven-repository-plugin", retired
         "maven-resources-plugin",
-        "maven-scm-plugin",
+        "scm/maven-scm-plugin",
         "maven-scm-publish-plugin",
         "maven-scripting-plugin",
         "maven-shade-plugin",
         "maven-site-plugin",
         "maven-source-plugin",
         // "maven-stage-plugin", retired
-        "maven-surefire-plugin",
-        "maven-surefire-report-plugin",
+        "surefire/maven-surefire-plugin",
+        "surefire/maven-surefire-report-plugin",
         "maven-toolchains-plugin",
         // "maven-verifier-plugin", retired
         "maven-war-plugin",
-        "maven-wrapper-plugin",
+        "tools/wrapper/maven-wrapper-plugin",
     };
 
-    private static final String BASEURL = "https://maven.apache.org/plugins/";
+    private static final String SITE_URL = "https://maven.apache.org/";
+
+    private static final String BASEURL = SITE_URL + "plugins/";
+
+    /**
+     * Plugin name to documentation path (relative to {@link #SITE_URL}), for plugins that do not use the
+     * default location below {@link #BASEURL}.
+     */
+    private static final Map<String, String> PLUGIN_PATHS = Arrays.stream(PLUGIN_NAMES)
+            .filter(entry -> entry.contains("/"))
+            .collect(Collectors.toMap(GetPrerequisites::toPluginName, entry -> entry));
+
+    private final Map<String, String> unresolvedPlugins = new LinkedHashMap<>();
 
     /**
      * Get Prerequisites for the given plugin name.
      */
     public GetPrerequisites() {}
+
+    /**
+     * Extract the plugin name from an entry of {@link #PLUGIN_NAMES}.
+     *
+     * @param entry plugin name or documentation path
+     * @return the plugin name
+     */
+    public static String toPluginName(String entry) {
+        return entry.substring(entry.lastIndexOf('/') + 1);
+    }
 
     /**
      * <p>getPluginInfoUrl.</p>
@@ -112,7 +141,21 @@ public class GetPrerequisites {
      * @return a {@link java.lang.String} object
      */
     public String getPluginInfoUrl(String pluginName) {
+        String path = PLUGIN_PATHS.get(pluginName);
+        if (path != null) {
+            return SITE_URL + path + "/plugin-info.html";
+        }
         return BASEURL + pluginName + "/plugin-info.html";
+    }
+
+    /**
+     * Plugins whose prerequisites could not be determined by the last call of {@link #getPrequisites()},
+     * with the reason.
+     *
+     * @return plugin name to reason, in the order of {@link #PLUGIN_NAMES}
+     */
+    public Map<String, String> getUnresolvedPlugins() {
+        return Collections.unmodifiableMap(unresolvedPlugins);
     }
 
     /**
@@ -145,9 +188,8 @@ public class GetPrerequisites {
             select = doc.select("table.table-striped"); // Fluido skin
         }
 
-        if (select.size() < 1) {
-            System.err.println("Could not find expected plugin info for " + url);
-            return new PluginPrerequisites(pluginName, "?", "?", "?", "?", 0, null);
+        if (select.size() < 2) {
+            throw new IOException("Could not find system requirements table in " + url);
         }
 
         // extract system requirements
@@ -208,13 +250,18 @@ public class GetPrerequisites {
      */
     public List<PluginPrerequisites> getPrequisites() {
         List<PluginPrerequisites> result = new ArrayList<>();
+        unresolvedPlugins.clear();
 
-        for (String pluginName : PLUGIN_NAMES) {
+        for (String entry : PLUGIN_NAMES) {
+            String pluginName = toPluginName(entry);
             try {
                 result.add(getPluginPrerequisites(pluginName));
-            } catch (IOException e) {
-                // What could happen?
-                // check it...
+            } catch (IOException | RuntimeException e) {
+                // RuntimeException: unexpected page structure while parsing
+                String reason =
+                        e.getMessage() != null ? e.getMessage() : e.getClass().getName();
+                System.err.println("Could not determine prerequisites of " + pluginName + ": " + reason);
+                unresolvedPlugins.put(pluginName, reason);
             }
         }
         return result;
