@@ -18,8 +18,6 @@
  */
 package org.apache.maven.dist.tools.committers;
 
-import javax.inject.Inject;
-
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
@@ -32,7 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-
+import javax.inject.Inject;
 import org.apache.maven.dist.tools.IconsUtils;
 import org.apache.maven.dist.tools.committers.MavenCommittersRepository.Committer;
 import org.apache.maven.doxia.sink.Sink;
@@ -109,6 +107,9 @@ public class CommittersStatsReport extends AbstractMavenReport {
             endSection();
 
             startSection("Legend");
+            sink.paragraph();
+            sink.text("A name in bold characters means this person is a PMC member.");
+            sink.paragraph_();
             renderActivityLegend();
             queryDescriptionLegend();
             endSection();
@@ -131,16 +132,18 @@ public class CommittersStatsReport extends AbstractMavenReport {
 
         private void renderStatsTable(Map<Committer, List<String>> committerStats) {
 
-            int[] justification = new int[mlStats.size() + 3];
+            int[] justification = new int[mlStats.size() + 4];
             Arrays.fill(justification, Sink.JUSTIFY_CENTER);
             justification[1] = Sink.JUSTIFY_LEFT;
             justification[2] = Sink.JUSTIFY_LEFT;
+            justification[3] = Sink.JUSTIFY_LEFT;
             startTable(justification, false);
 
             List<String> headers = new ArrayList<>();
             headers.add("");
             headers.add("ID");
             headers.add("Names");
+            headers.add("GitHub");
             headers.addAll(mlStats.keySet());
             tableHeader(headers.toArray(String[]::new));
 
@@ -159,6 +162,12 @@ public class CommittersStatsReport extends AbstractMavenReport {
                 sink.tableCell_();
 
                 tableCell(String.join(", ", committer.names()));
+
+                sink.tableCell();
+                if (committer.githubAccount() != null) {
+                    link("https://github.com/" + committer.githubAccount(), committer.githubAccount());
+                }
+                sink.tableCell_();
 
                 lastDateList.forEach(this::tableCellWithLastDate);
 

@@ -108,8 +108,8 @@ class MavenCommittersRepositoryTest {
         MavenCommittersRepository repo = new MavenCommittersRepository(baseUrl);
         assertThat(repo.getCommitters())
                 .containsExactly(
-                        new Committer("cstamas", List.of("Tamas Cservenak", "Tamás Cservenák"), true),
-                        new Committer("m1", List.of("M1 name"), false),
-                        new Committer("m2", List.of("M2 name"), false));
+                        new Committer("cstamas", List.of("Tamas Cservenak", "Tamás Cservenák"), true, "cstamas"),
+                        new Committer("m1", List.of("M1 name"), false, null),
+                        new Committer("m2", List.of("M2 name"), false, null));
     }
 }

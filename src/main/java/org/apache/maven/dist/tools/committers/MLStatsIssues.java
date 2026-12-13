@@ -21,6 +21,7 @@ package org.apache.maven.dist.tools.committers;
 import javax.inject.Named;
 import javax.inject.Singleton;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -36,13 +37,27 @@ public class MLStatsIssues extends MLStats {
 
     protected boolean describeList(Sink sink) {
         linkList(sink, "issues");
-        return true;
+        return false;
+    }
+
+    @Override
+    protected void describe(Sink sink) {
+        sink.text("list ");
+        describeList(sink);
+        sink.text(" and header_from \"committer name (JIRA)\" or \"<GitHub account> (via GitHub)\"");
     }
 
     @Override
     protected List<Map<String, String>> getQueryParamsList(Committer committer) {
-        return committer.names().stream()
-                .map(name -> ofEntries(entry("list", "issues"), entry("header_from", name)))
+        // JIRA notifications (before migration to GitHub) contain the committer name
+        List<String> senders = new ArrayList<>(committer.names());
+        // GitHub notifications contain the GitHub account
+        if (committer.githubAccount() != null) {
+            senders.add(committer.githubAccount() + " (via GitHub)");
+        }
+
+        return senders.stream()
+                .map(sender -> ofEntries(entry("list", "issues"), entry("header_from", sender)))
                 .toList();
     }
 }

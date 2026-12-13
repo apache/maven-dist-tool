@@ -23,6 +23,7 @@ import javax.inject.Singleton;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.apache.maven.dist.tools.committers.MavenCommittersRepository.Committer;
 import org.apache.maven.doxia.sink.Sink;
@@ -44,8 +45,12 @@ public class MLStatsCommits extends MLStats {
 
     @Override
     protected List<Map<String, String>> getQueryParamsList(Committer committer) {
-        return List.of(
-                ofEntries(entry("list", "commits"), entry("header_from", committer.id() + "@apache.org")),
-                ofEntries(entry("list", "site-commits"), entry("header_from", committer.id() + "@apache.org")));
+        // "<committerId>.apache.org via commits" - sender rewritten by the mail infrastructure
+        List<String> senders = List.of(committer.id() + "@apache.org", committer.id() + ".apache.org");
+
+        return Stream.of("commits", "site-commits")
+                .flatMap(list ->
+                        senders.stream().map(sender -> ofEntries(entry("list", list), entry("header_from", sender))))
+                .toList();
     }
 }
