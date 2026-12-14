@@ -69,7 +69,8 @@ public abstract class MLStats {
     protected void describe(Sink sink) {
         sink.text("list ");
         boolean name = describeList(sink);
-        sink.text(" and header_from " + (name ? "committer name" : "<committerId>@apache.org"));
+        sink.text(" and header_from "
+                + (name ? "\"committer name\"" : "\"<committerId>@apache.org\" or \"<committerId>.apache.org\""));
     }
 
     public Mono<String> getLastAsync(Committer committer) {

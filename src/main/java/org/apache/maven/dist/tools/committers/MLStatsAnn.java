@@ -21,6 +21,7 @@ package org.apache.maven.dist.tools.committers;
 import javax.inject.Named;
 import javax.inject.Singleton;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -41,7 +42,22 @@ public class MLStatsAnn extends MLStats {
     }
 
     @Override
+    protected void describe(Sink sink) {
+        super.describe(sink);
+        sink.text(" or \"committer name\" (as only privileged persons can sent to this list)");
+    }
+
+    @Override
     protected List<Map<String, String>> getQueryParamsList(Committer committer) {
-        return List.of(ofEntries(entry("list", "announce"), entry("header_from", committer.id() + "@apache.org")));
+        List<String> senders = new ArrayList<>();
+        senders.add(committer.id() + "@apache.org");
+        // announcements sent by ATR - "<committerId>.apache.org via announce"
+        senders.add(committer.id() + ".apache.org");
+        // announcements rewritten by the list - "<committer name> via announce"
+        senders.addAll(committer.names());
+
+        return senders.stream()
+                .map(sender -> ofEntries(entry("list", "announce"), entry("header_from", sender)))
+                .toList();
     }
 }

@@ -47,7 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Fetch a Maven committers
+ * Fetch the Maven committers.
  */
 @Named
 @Singleton
@@ -55,9 +55,17 @@ public class MavenCommittersRepository {
 
     private static final Logger LOG = LoggerFactory.getLogger(MavenCommittersRepository.class);
 
-    public record Committer(String id, List<String> names, boolean pmc) {
-        Committer(String id, boolean pmc) {
-            this(id, new ArrayList<>(), pmc);
+    /**
+     * A Maven committer.
+     *
+     * @param id the Apache id
+     * @param names the names used by the committer
+     * @param pmc whether the committer is a PMC member
+     * @param githubAccount the GitHub account, or {@code null} if unknown
+     */
+    public record Committer(String id, List<String> names, boolean pmc, String githubAccount) {
+        Committer(String id, boolean pmc, String githubAccount) {
+            this(id, new ArrayList<>(), pmc, githubAccount);
         }
     }
 
@@ -90,6 +98,8 @@ public class MavenCommittersRepository {
 
     private void loadData() throws IOException {
 
+        Properties githubAccounts = loadProperties("/committers-githubaccounts.properties");
+
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest request = HttpRequest.newBuilder()
                     .GET()
@@ -100,7 +110,7 @@ public class MavenCommittersRepository {
 
             LOG.info("Loading Maven groups");
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            loadMavenGroup(response.body());
+            loadMavenGroup(response.body(), githubAccounts);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -125,13 +135,16 @@ public class MavenCommittersRepository {
         loadPeopleNameSupplement();
     }
 
-    private void loadPeopleNameSupplement() throws IOException {
+    private Properties loadProperties(String resource) throws IOException {
         Properties props = new Properties();
-
-        try (Reader in = new InputStreamReader(
-                getClass().getResourceAsStream("/committers-names.properties"), StandardCharsets.UTF_8)) {
+        try (Reader in = new InputStreamReader(getClass().getResourceAsStream(resource), StandardCharsets.UTF_8)) {
             props.load(in);
         }
+        return props;
+    }
+
+    private void loadPeopleNameSupplement() throws IOException {
+        Properties props = loadProperties("/committers-names.properties");
 
         for (String key : props.stringPropertyNames()) {
             Committer committer = committers.get(key);
@@ -143,7 +156,7 @@ public class MavenCommittersRepository {
         }
     }
 
-    private void loadMavenGroup(InputStream input) throws IOException {
+    private void loadMavenGroup(InputStream input, Properties githubAccounts) throws IOException {
 
         List<String> ids = new ArrayList<>();
         List<String> pmcs = new ArrayList<>();
@@ -163,9 +176,16 @@ public class MavenCommittersRepository {
             }
         }
 
-        ids.stream()
-                .map(id -> new Committer(id, pmcs.contains(id)))
-                .forEach(committer -> committers.put(committer.id, committer));
+        for (String id : ids) {
+            String githubAccount = githubAccounts.getProperty(id);
+            if (githubAccount != null && githubAccount.isBlank()) {
+                githubAccount = null;
+            }
+            if (githubAccount == null) {
+                LOG.info("No GitHub account known for committer {}", id);
+            }
+            committers.put(id, new Committer(id, pmcs.contains(id), githubAccount));
+        }
     }
 
     private void loadPeopleName(InputStream input) throws IOException {
