@@ -58,7 +58,7 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
         new IndexPage("https://maven.apache.org/plugins/", "Plugins", 4, true),
         new IndexPage("https://maven.apache.org/shared/", "Shared", 3, true),
         new IndexPage("https://maven.apache.org/skins/", "Skins", 3, false),
-        new IndexPage(POMS_INDEX_URL, "Poms", 2, true)
+        new IndexPage(POMS_INDEX_URL, "Poms", 3, true)
     };
 
     private static final Map<String, IndexPage> INDEX_PAGES_REF;
