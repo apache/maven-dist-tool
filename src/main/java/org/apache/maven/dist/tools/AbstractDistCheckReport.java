@@ -21,12 +21,15 @@ package org.apache.maven.dist.tools;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.URL;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -319,7 +322,7 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
                 getLog().debug("  available versions in repository " + repoBaseUrl);
                 // revert sort versions (not handling alpha and
                 // complex version schemes but more useful versions are displayed left side)
-                Collections.sort(metadata.getVersioning().getVersions(), Collections.reverseOrder());
+                metadata.getVersioning().getVersions().sort(Collections.reverseOrder());
                 getLog().debug("    " + metadata.getVersioning().getVersions());
             }
 
@@ -411,7 +414,9 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
 
         getLog().error(message);
 
-        try (PrintWriter output = new PrintWriter(new FileWriter(getFailuresFile(), true))) {
+        try (PrintWriter output = new PrintWriter(new OutputStreamWriter(
+                Files.newOutputStream(getFailuresFile().toPath(), StandardOpenOption.CREATE, StandardOpenOption.APPEND),
+                Charset.defaultCharset()))) {
             output.printf("%s%s", message, EOL);
         } catch (Exception e) {
             getLog().error("Cannot append to " + getFailuresFilename());
