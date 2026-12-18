@@ -86,6 +86,27 @@ Navigate to `Settings` → `System` → `About` → `Advanced system settings` �
 - **Integration tests:** `mvn failsafe:integration-test` — the token is passed to the failsafe plugin via the `API_TOKEN` environment variable.
 - **CI (Jenkins):** The token is automatically injected via the `withCredentials` binding in the `Jenkinsfile` using the `API_TOKEN` credential ID.
 
+### GITHUB_DISTTOOL_TOKEN
+
+The `GITHUB_DISTTOOL_TOKEN` environment variable is used by the `list-branches` report to read the open pull
+requests of every repository from the GitHub API (column "Open PR"). Anonymous access is limited to 60 requests
+per hour, which is not enough for all repositories.
+
+The token is optional: without it no GitHub API calls are made and the report is still generated, but "Open PR"
+shows `?`, branches with an open pull request are counted in "Others" and closed Dependabot pull requests are not
+detected.
+
+Create a [personal access token](https://github.com/settings/tokens): a fine-grained token with
+"Public repositories" (read-only) access or a classic token without any scope is sufficient.
+Store it like the `API_TOKEN`, for example:
+
+```bash
+export GITHUB_DISTTOOL_TOKEN=your-github-token
+```
+
+Without the token the report is still generated, but the "Open PR" column shows `?` and these branches
+are counted in "Others".
+
 [report]: https://ci-maven.apache.org/job/Maven/job/maven-box/job/maven-dist-tool/job/master/site/
 [license]: https://www.apache.org/licenses/LICENSE-2.0
 [build]: https://ci-maven.apache.org/job/Maven/job/maven-box/job/maven-dist-tool/job/master

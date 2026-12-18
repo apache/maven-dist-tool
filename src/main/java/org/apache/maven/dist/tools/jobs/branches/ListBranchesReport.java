@@ -20,7 +20,12 @@ package org.apache.maven.dist.tools.jobs.branches;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -28,11 +33,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.dist.tools.JsonRetry;
 import org.apache.maven.dist.tools.jobs.AbstractJobsReport;
 import org.apache.maven.doxia.sink.Sink;
@@ -56,108 +66,22 @@ import reactor.core.scheduler.Schedulers;
  */
 @Mojo(name = "list-branches", requiresProject = false)
 public class ListBranchesReport extends AbstractJobsReport {
-    private static final String JIRA_BASE_URL = "https://issues.apache.org/jira/projects/";
-
     private static final String GITHUB_URL = "https://github.com/apache/";
 
     private static final String DEPENDABOT_CONFIG = ".github/dependabot.yml";
 
-    private static final Map<String, String> JIRAPROJECTS = new HashMap<>();
+    private static final String GITHUB_API_URL = "https://api.github.com/repos/apache/";
 
-    static {
-        JIRAPROJECTS.put("maven", "MNG");
-        JIRAPROJECTS.put("maven-acr-plugin", "MACR");
-        JIRAPROJECTS.put("maven-antrun-plugin", "MANTRUN");
-        JIRAPROJECTS.put("maven-apache-parent", "MPOM");
-        JIRAPROJECTS.put("maven-archetype", "ARCHETYPE");
-        JIRAPROJECTS.put("maven-archetypes", "ARCHETYPE");
-        JIRAPROJECTS.put("maven-archiver", "MSHARED");
-        JIRAPROJECTS.put("maven-artifact-plugin", "MARTIFACT");
-        // JIRAPROJECTS.put("maven-artifact-transfer", "MSHARED"); retired
-        JIRAPROJECTS.put("maven-assembly-plugin", "MASSEMBLY");
-        JIRAPROJECTS.put("maven-build-cache-extension", "MBUILDCACHE");
-        JIRAPROJECTS.put("maven-changelog-plugin", "MCHANGELOG");
-        JIRAPROJECTS.put("maven-changes-plugin", "MCHANGES");
-        JIRAPROJECTS.put("maven-checkstyle-plugin", "MCHECKSTYLE");
-        JIRAPROJECTS.put("maven-clean-plugin", "MCLEAN");
-        JIRAPROJECTS.put("maven-common-artifact-filters", "MSHARED");
-        JIRAPROJECTS.put("maven-compiler-plugin", "MCOMPILER");
-        // JIRAPROJECTS.put("maven-default-skin", "MSKINS"); retired
-        JIRAPROJECTS.put("maven-dependency-analyzer", "MSHARED");
-        JIRAPROJECTS.put("maven-dependency-plugin", "MDEP");
-        JIRAPROJECTS.put("maven-dependency-tree", "MSHARED");
-        JIRAPROJECTS.put("maven-deploy-plugin", "MDEPLOY");
-        JIRAPROJECTS.put("maven-doap-plugin", "MDOAP");
-        JIRAPROJECTS.put("maven-doxia", "DOXIA");
-        // JIRAPROJECTS.put("maven-doxia-book-maven-plugin", "DOXIA"); retired
-        // JIRAPROJECTS.put("maven-doxia-book-renderer", "DOXIA"); retired
-        JIRAPROJECTS.put("maven-doxia-converter", "DOXIATOOLS");
-        // JIRAPROJECTS.put("maven-doxia-linkcheck", "DOXIATOOLS"); retired
-        JIRAPROJECTS.put("maven-doxia-site", "DOXIA");
-        JIRAPROJECTS.put("maven-doxia-sitetools", "DOXIASITETOOLS");
-        JIRAPROJECTS.put("maven-ear-plugin", "MEAR");
-        JIRAPROJECTS.put("maven-ejb-plugin", "MEJB");
-        JIRAPROJECTS.put("maven-enforcer", "MENFORCER");
-        JIRAPROJECTS.put("maven-file-management", "MSHARED");
-        JIRAPROJECTS.put("maven-filtering", "MSHARED");
-        JIRAPROJECTS.put("maven-fluido-skin", "MSKINS");
-        JIRAPROJECTS.put("maven-gpg-plugin", "MGPG");
-        JIRAPROJECTS.put("maven-help-plugin", "MHELP");
-        JIRAPROJECTS.put("maven-indexer", "MINDEXER");
-        JIRAPROJECTS.put("maven-install-plugin", "MINSTALL");
-        JIRAPROJECTS.put("maven-integration-testing", "MNG");
-        JIRAPROJECTS.put("maven-invoker", "MSHARED");
-        JIRAPROJECTS.put("maven-invoker-plugin", "MINVOKER");
-        JIRAPROJECTS.put("maven-jar-plugin", "MJAR");
-        JIRAPROJECTS.put("maven-jarsigner", "MSHARED");
-        JIRAPROJECTS.put("maven-jarsigner-plugin", "MJARSIGNER");
-        JIRAPROJECTS.put("maven-javadoc-plugin", "MJAVADOC");
-        JIRAPROJECTS.put("maven-jdeprscan-plugin", "MJDEPRSCAN");
-        JIRAPROJECTS.put("maven-jdeps-plugin", "MJDEPS");
-        JIRAPROJECTS.put("maven-jlink-plugin", "MJLINK");
-        JIRAPROJECTS.put("maven-jmod-plugin", "MJMOD");
-        JIRAPROJECTS.put("maven-jxr", "JXR");
-        //        JIRAPROJECTS.put("maven-linkcheck-plugin", "MLINKCHECK"); retired
-        JIRAPROJECTS.put("maven-mapping", "MSHARED");
-        JIRAPROJECTS.put("maven-parent", "MPOM");
-        // JIRAPROJECTS.put("maven-patch-plugin", "MPATCH"); retired
-        // JIRAPROJECTS.put("maven-pdf-plugin", "MPDF"); retired
-        JIRAPROJECTS.put("maven-plugin-testing", "MPLUGINTESTING");
-        JIRAPROJECTS.put("maven-plugin-tools", "MPLUGIN");
-        JIRAPROJECTS.put("maven-pmd-plugin", "MPMD");
-        JIRAPROJECTS.put("maven-project-info-reports-plugin", "MPIR");
-        // JIRAPROJECTS.put("maven-project-utils", "MSHARED"); retired
-        JIRAPROJECTS.put("maven-rar-plugin", "MRAR");
-        JIRAPROJECTS.put("maven-release", "MRELEASE");
-        JIRAPROJECTS.put("maven-remote-resources-plugin", "MRRESOURCES");
-        JIRAPROJECTS.put("maven-reporting-api", "MSHARED");
-        JIRAPROJECTS.put("maven-reporting-exec", "MSHARED");
-        JIRAPROJECTS.put("maven-reporting-impl", "MSHARED");
-        JIRAPROJECTS.put("maven-resolver", "MRESOLVER");
-        JIRAPROJECTS.put("maven-resolver-ant-tasks", "MRESOLVER");
-        JIRAPROJECTS.put("maven-resources-plugin", "MRESOURCES");
-        JIRAPROJECTS.put("maven-scm", "SCM");
-        JIRAPROJECTS.put("maven-scm-publish-plugin", "MSCMPUB");
-        JIRAPROJECTS.put("maven-script-interpreter", "MSHARED");
-        JIRAPROJECTS.put("maven-scripting-plugin", "MSCRIPTING");
-        JIRAPROJECTS.put("maven-shade-plugin", "MSHADE");
-        JIRAPROJECTS.put("maven-shared-incremental", "MSHARED");
-        JIRAPROJECTS.put("maven-shared-io", "MSHARED");
-        JIRAPROJECTS.put("maven-shared-jar", "MSHARED");
-        JIRAPROJECTS.put("maven-shared-resources", "MSHARED");
-        JIRAPROJECTS.put("maven-shared-utils", "MSHARED");
-        JIRAPROJECTS.put("maven-site", "MNGSITE");
-        JIRAPROJECTS.put("maven-site-plugin", "MSITE");
-        JIRAPROJECTS.put("maven-source-plugin", "MSOURCES");
-        // JIRAPROJECTS.put("maven-stage-plugin", "MSTAGE"); retired
-        JIRAPROJECTS.put("maven-surefire", "SUREFIRE");
-        JIRAPROJECTS.put("maven-toolchains-plugin", "MTOOLCHAINS");
-        // JIRAPROJECTS.put("maven-verifier", "MSHARED"); retired
-        // JIRAPROJECTS.put("maven-verifier-plugin", "MVERIFIER"); retired
-        JIRAPROJECTS.put("maven-wagon", "WAGON");
-        JIRAPROJECTS.put("maven-war-plugin", "MWAR");
-        JIRAPROJECTS.put("maven-wrapper", "MWRAPPER");
-    }
+    /**
+     * Environment variable with the GitHub API token, used to read the open pull requests.
+     */
+    private static final String GITHUB_TOKEN_ENV = "GITHUB_DISTTOOL_TOKEN";
+
+    private static final Pattern NEXT_PAGE_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private final HttpClient gitHubClient = HttpClient.newHttpClient();
 
     /**
      * List Branches Constructor.
@@ -188,6 +112,10 @@ public class ListBranchesReport extends AbstractJobsReport {
         if (skipWithoutApiToken("List Branches")) {
             return;
         }
+        if (StringUtils.isBlank(System.getenv(GITHUB_TOKEN_ENV))) {
+            getLog().warn(GITHUB_TOKEN_ENV
+                    + " is not set: skipping all GitHub API calls, open pull requests can't be determined");
+        }
         Collection<String> repositoryNames = repositoryNames();
 
         List<Result> repoStatus = Flux.fromIterable(repositoryNames)
@@ -211,47 +139,64 @@ public class ListBranchesReport extends AbstractJobsReport {
         Scheduler scheduler = Schedulers.fromExecutorService(Executors.newVirtualThreadPerTaskExecutor());
         Mono<Collection<String>> branchesMono =
                 Mono.fromCallable(() -> getBranches(repository)).subscribeOn(scheduler);
+        Mono<Optional<Map<String, Integer>>> openPullRequestBranchesMono =
+                Mono.fromCallable(() -> getOpenPullRequestBranches(repository)).subscribeOn(scheduler);
 
-        return Mono.zip(jenkinsMono, branchesMono).map(tuple -> {
+        return Mono.zip(jenkinsMono, branchesMono, openPullRequestBranchesMono).map(tuple -> {
             JsonNode jenkinsBranchesDoc = tuple.getT1();
             Collection<String> gitBranches = tuple.getT2();
+            Optional<Map<String, Integer>> openPullRequestBranches = tuple.getT3();
 
             Result result = new Result(repository, repositoryJobUrl);
+            String masterBranchName = null;
             int masterBranchesGit = 0;
             int masterBranchesJenkins = 0;
-            Collection<String> jiraBranchesGit = new ArrayList<>();
-            Collection<String> jiraBranchesJenkins = new ArrayList<>();
             Collection<String> dependabotBranchesGit = new ArrayList<>();
             Collection<String> dependabotBranchesJenkins = new ArrayList<>();
+            Collection<String> dependabotBranchesClosed = new ArrayList<>();
+            Collection<String> openPrBranchesGit = new ArrayList<>();
+            Collection<String> openPrBranchesJenkins = new ArrayList<>();
             Collection<String> restGit = new ArrayList<>();
             Collection<String> restJenkins = new ArrayList<>();
 
             for (String branch : gitBranches) {
-                if ("master".equals(branch)) {
+                if ("master".equals(branch) || "main".equals(branch)) {
                     masterBranchesGit++;
+                    if (masterBranchName == null) {
+                        masterBranchName = branch;
+                    }
 
                     if (jenkinsBranchesDoc
                             .get("jobs")
                             .valueStream()
-                            .anyMatch(n -> n.get("name").asText().equals("master"))) {
-                        masterBranchesJenkins++;
-                    }
-                } else if (JIRAPROJECTS.containsKey(repository)
-                        && branch.toUpperCase().startsWith(JIRAPROJECTS.get(repository) + '-')) {
-                    jiraBranchesGit.add(branch);
-                    if (jenkinsBranchesDoc
-                            .get("jobs")
-                            .valueStream()
                             .anyMatch(n -> n.get("name").asText().equals(branch))) {
-                        jiraBranchesJenkins.add(branch);
+                        masterBranchesJenkins++;
                     }
                 } else if (branch.startsWith("dependabot/")) {
                     dependabotBranchesGit.add(branch);
+                    // Dependabot opens a pull request for each of its branches: without an open one it was
+                    // closed or merged, but the branch was not deleted
+                    if (openPullRequestBranches.isPresent()
+                            && !openPullRequestBranches.get().containsKey(branch)) {
+                        dependabotBranchesClosed.add(branch);
+                    }
                     if (jenkinsBranchesDoc
                             .get("jobs")
                             .valueStream()
                             .anyMatch(n -> n.get("name").asText().equals(branch))) {
                         dependabotBranchesJenkins.add(branch);
+                    }
+                } else if (openPullRequestBranches.isPresent()
+                        && openPullRequestBranches.get().containsKey(branch)) {
+                    openPrBranchesGit.add(branch);
+                    // Jenkins builds branches with an open pull request as job "PR-<number>"
+                    String pullRequestJob =
+                            "PR-" + openPullRequestBranches.get().get(branch);
+                    if (jenkinsBranchesDoc
+                            .get("jobs")
+                            .valueStream()
+                            .anyMatch(n -> n.get("name").asText().equals(pullRequestJob))) {
+                        openPrBranchesJenkins.add(branch);
                     }
                 } else {
                     restGit.add(branch);
@@ -264,12 +209,15 @@ public class ListBranchesReport extends AbstractJobsReport {
                 }
             }
 
+            result.setMasterBranchName(masterBranchName);
             result.setMasterBranchesGit(masterBranchesGit);
             result.setMasterBranchesJenkins(masterBranchesJenkins);
-            result.setJiraBranchesGit(jiraBranchesGit);
-            result.setJiraBranchesJenkins(jiraBranchesJenkins);
             result.setDependabotBranchesGit(dependabotBranchesGit);
             result.setDependabotBranchesJenkins(dependabotBranchesJenkins);
+            result.setDependabotBranchesClosed(dependabotBranchesClosed);
+            result.setOpenPrChecked(openPullRequestBranches.isPresent());
+            result.setOpenPrBranchesGit(openPrBranchesGit);
+            result.setOpenPrBranchesJenkins(openPrBranchesJenkins);
             result.setRestGit(restGit);
             result.setRestJenkins(restJenkins);
 
@@ -281,14 +229,23 @@ public class ListBranchesReport extends AbstractJobsReport {
         return GITHUB_URL + repository + "/branches/all";
     }
 
+    private String getGitHubBranchUrl(String repository, String branch) {
+        return GITHUB_URL + repository + "/tree/" + branch;
+    }
+
+    private String getJenkinsBranchUrl(String repository, String branch) {
+        return MAVENBOX_JOBS_BASE_URL + repository + "/job/" + branch + "/";
+    }
+
     @SuppressWarnings("checkstyle:MethodLength")
     private void generateReport(List<Result> repoStatus) {
         AtomicInteger masterJenkinsTotal = new AtomicInteger();
         AtomicInteger masterGitTotal = new AtomicInteger();
-        AtomicInteger jiraJenkinsTotal = new AtomicInteger();
-        AtomicInteger jiraGitTotal = new AtomicInteger();
         AtomicInteger dependabotJenkinsTotal = new AtomicInteger();
         AtomicInteger dependabotGitTotal = new AtomicInteger();
+        AtomicInteger dependabotClosedTotal = new AtomicInteger();
+        AtomicInteger openPrJenkinsTotal = new AtomicInteger();
+        AtomicInteger openPrGitTotal = new AtomicInteger();
         AtomicInteger restJenkinsTotal = new AtomicInteger();
         AtomicInteger restGitTotal = new AtomicInteger();
 
@@ -302,38 +259,60 @@ public class ListBranchesReport extends AbstractJobsReport {
 
         sink.body();
         sink.paragraph();
+        sink.rawText(
+                "This report counts branches for each repository (no forks) on GitHub and checks if a Jenkins job exists for this branch.<br>");
         sink.rawText("Values are shown as <code>jenkinsBranches / gitBranches</code>, "
                 + "because not all branches end up in Jenkins, this depends on the existence of the Jenkinsfile.<br>");
-        sink.rawText("Hover over the values to see branch names, values link to its URL to Jenkins or Gitbox</br>");
-        sink.rawText("For Dependabot an empty field means there's no <code>" + DEPENDABOT_CONFIG + "</code>");
-
-        sink.paragraph();
+        sink.rawText("Hover over the values to see branch names, values link to Jenkins or GitHub.<br>");
+        sink.rawText("<code>0 / 0</code> means there are no such branches.<br>");
+        sink.rawText("For Dependabot: <code>0 / 0</code> means there's a <code>" + DEPENDABOT_CONFIG
+                + "</code> but no open Dependabot branches, <code>no config</code> means there's no <code>"
+                + DEPENDABOT_CONFIG + "</code> and <code>?</code> means it could not be checked. "
+                + "<code>(n closed)</code> means n of the Dependabot branches belong to a closed or merged "
+                + "pull request, but the branch was not deleted.<br>");
+        sink.rawText("Open PR: branches with an open pull request (except Dependabot branches), "
+                + "<code>0 / 0</code> means there are no branches with an open pull request, "
+                + "<code>?</code> means the pull requests could not be read from the GitHub API "
+                + "(the <code>" + GITHUB_TOKEN_ENV + "</code> environment variable is required), "
+                + "these branches are then counted in Others, without their Jenkins jobs "
+                + "(named <code>PR-n</code>), and closed Dependabot pull requests are not detected.");
+        sink.paragraph_();
 
         sink.table();
-        sink.tableRows(null, true);
+        // Repository, Branches:, master/main, Dependabot, Open PR, Others, Total
+        int[] justification = {
+            Sink.JUSTIFY_LEFT,
+            Sink.JUSTIFY_LEFT,
+            Sink.JUSTIFY_CENTER,
+            Sink.JUSTIFY_CENTER,
+            Sink.JUSTIFY_CENTER,
+            Sink.JUSTIFY_CENTER,
+            Sink.JUSTIFY_CENTER
+        };
+        sink.tableRows(justification, true);
+        // the justification only applies to data cells, so center the header cells explicitly
+        SinkEventAttributes centered = new SinkEventAttributeSet();
+        centered.addAttribute(SinkEventAttributes.STYLE, "text-align: center;");
         sink.tableRow();
         sink.tableHeaderCell();
         sink.text("Repository");
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        sink.text("JIRA");
-        sink.tableHeaderCell_();
-        sink.tableHeaderCell();
         sink.text("Branches:");
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.text("master");
+        sink.tableHeaderCell(centered);
+        sink.text("master/main");
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.text("JIRA");
-        sink.tableHeaderCell_();
-        sink.tableHeaderCell();
+        sink.tableHeaderCell(centered);
         sink.text("Dependabot");
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.text("Rest");
+        sink.tableHeaderCell(centered);
+        sink.text("Open PR");
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
+        sink.tableHeaderCell(centered);
+        sink.text("Others");
+        sink.tableHeaderCell_();
+        sink.tableHeaderCell(centered);
         sink.text("Total");
         sink.tableHeaderCell_();
         sink.tableRow_();
@@ -347,71 +326,61 @@ public class ListBranchesReport extends AbstractJobsReport {
 
                     // GitHub
                     sink.tableCell();
+                    sink.link(GITHUB_URL + r.getRepositoryName());
                     sink.text(r.getRepositoryName());
-                    sink.tableCell_();
-
-                    // Jira
-                    sink.tableCell();
-                    String jiraId = JIRAPROJECTS.get(r.getRepositoryName());
-                    if (jiraId != null) {
-                        sink.link(JIRA_BASE_URL + jiraId);
-                        sink.rawText(jiraId);
-                        sink.link_();
-                    }
+                    sink.link_();
                     sink.tableCell_();
 
                     // branches:
                     sink.tableCell();
                     sink.tableCell_();
 
-                    // master
+                    // master/main
                     sink.tableCell();
-                    sink.text(r.getMasterBranchesJenkins() + " / " + r.getMasterBranchesGit());
+                    String masterBranchName = r.getMasterBranchName();
+                    if (masterBranchName == null) {
+                        sink.text(r.getMasterBranchesJenkins() + " / " + r.getMasterBranchesGit());
+                    } else {
+                        if (r.getMasterBranchesJenkins() > 0) {
+                            SinkEventAttributes jenkinsLinkAttributes = new SinkEventAttributeSet();
+                            jenkinsLinkAttributes.addAttribute(SinkEventAttributes.TITLE, masterBranchName);
+                            sink.link(
+                                    getJenkinsBranchUrl(r.getRepositoryName(), masterBranchName),
+                                    jenkinsLinkAttributes);
+                            sink.text(String.valueOf(r.getMasterBranchesJenkins()));
+                            sink.link_();
+                        } else {
+                            sink.text(String.valueOf(r.getMasterBranchesJenkins()));
+                        }
+                        sink.text(" / ");
+                        SinkEventAttributes gitLinkAttributes = new SinkEventAttributeSet();
+                        gitLinkAttributes.addAttribute(
+                                SinkEventAttributes.TITLE,
+                                r.getMasterBranchesJenkins() > 0
+                                        ? masterBranchName
+                                        : "-- non-Jenkins branches --\n" + masterBranchName);
+                        sink.link(getGitHubBranchUrl(r.getRepositoryName(), masterBranchName), gitLinkAttributes);
+                        sink.text(String.valueOf(r.getMasterBranchesGit()));
+                        sink.link_();
+                    }
                     sink.tableCell_();
                     masterJenkinsTotal.addAndGet(r.getMasterBranchesJenkins());
                     masterGitTotal.addAndGet(r.getMasterBranchesGit());
-
-                    // jira branches
-                    sink.tableCell();
-                    if (r.getJiraBranchesGit().isEmpty()) {
-                        sink.text("-");
-                    } else {
-                        SinkEventAttributes jiraLinkAttributes = new SinkEventAttributeSet();
-                        jiraLinkAttributes.addAttribute(
-                                SinkEventAttributes.TITLE,
-                                r.getJiraBranchesJenkins().stream().collect(Collectors.joining("\n")));
-
-                        SinkEventAttributes gitLinkAttributes = new SinkEventAttributeSet();
-                        r.getJiraBranchesGit().stream()
-                                .filter(n -> !r.getJiraBranchesJenkins().contains(n))
-                                .reduce((n1, n2) -> n1 + "\n" + n2)
-                                .ifPresent(t -> gitLinkAttributes.addAttribute(
-                                        SinkEventAttributes.TITLE, "-- non-Jenkins branches --\n" + t));
-
-                        sink.bold();
-                        sink.link(r.getBuildUrl(), jiraLinkAttributes);
-                        sink.rawText(String.valueOf(r.getJiraBranchesJenkins().size()));
-                        sink.link_();
-                        sink.text(" / ");
-                        sink.link(getGitHubBranchesUrl(r.getRepositoryName()), gitLinkAttributes);
-                        sink.rawText(String.valueOf(r.getJiraBranchesGit().size()));
-                        sink.link_();
-                        sink.bold_();
-
-                        jiraJenkinsTotal.addAndGet(r.getJiraBranchesJenkins().size());
-                        jiraGitTotal.addAndGet(r.getJiraBranchesGit().size());
-                    }
-                    sink.tableCell_();
 
                     // dependabot branches
                     sink.tableCell();
                     if (r.getDependabotBranchesGit().isEmpty()) {
                         try {
                             if (hasDependabotYml(r.getRepositoryName())) {
-                                sink.text("-");
+                                sink.text("0 / 0");
+                            } else {
+                                sink.link(GITHUB_URL + r.getRepositoryName() + "/tree/HEAD/.github");
+                                sink.text("no config");
+                                sink.link_();
                             }
                         } catch (IOException e) {
-                            sink.text("_");
+                            getLog().warn("Failed to check " + DEPENDABOT_CONFIG + " of " + r.getRepositoryName(), e);
+                            sink.text("?");
                         }
                     } else {
                         SinkEventAttributes jenkinsLinkAttributes = new SinkEventAttributeSet();
@@ -435,6 +404,20 @@ public class ListBranchesReport extends AbstractJobsReport {
                         sink.link(getGitHubBranchesUrl(r.getRepositoryName()), gitLinkAttributes);
                         sink.rawText(String.valueOf(r.getDependabotBranchesGit().size()));
                         sink.link_();
+                        sink.bold_();
+
+                        if (!r.getDependabotBranchesClosed().isEmpty()) {
+                            SinkEventAttributes closedAttributes = new SinkEventAttributeSet();
+                            closedAttributes.addAttribute(
+                                    SinkEventAttributes.TITLE, String.join("\n", r.getDependabotBranchesClosed()));
+                            sink.text(" (");
+                            sink.inline(closedAttributes);
+                            sink.text(r.getDependabotBranchesClosed().size() + " closed");
+                            sink.inline_();
+                            sink.text(")");
+                            dependabotClosedTotal.addAndGet(
+                                    r.getDependabotBranchesClosed().size());
+                        }
 
                         dependabotJenkinsTotal.addAndGet(
                                 r.getDependabotBranchesJenkins().size());
@@ -443,10 +426,45 @@ public class ListBranchesReport extends AbstractJobsReport {
                     }
                     sink.tableCell_();
 
-                    // rest
+                    // open pull requests
+                    sink.tableCell();
+                    if (!r.isOpenPrChecked()) {
+                        sink.text("?");
+                    } else if (r.getOpenPrBranchesGit().isEmpty()) {
+                        sink.text("0 / 0");
+                    } else {
+                        SinkEventAttributes openPrLinkAttributes = new SinkEventAttributeSet();
+                        openPrLinkAttributes.addAttribute(
+                                SinkEventAttributes.TITLE,
+                                r.getOpenPrBranchesJenkins().stream().collect(Collectors.joining("\n")));
+
+                        SinkEventAttributes gitLinkAttributes = new SinkEventAttributeSet();
+                        r.getOpenPrBranchesGit().stream()
+                                .filter(n -> !r.getOpenPrBranchesJenkins().contains(n))
+                                .reduce((n1, n2) -> n1 + "\n" + n2)
+                                .ifPresent(t -> gitLinkAttributes.addAttribute(
+                                        SinkEventAttributes.TITLE, "-- non-Jenkins branches --\n" + t));
+
+                        sink.bold();
+                        sink.link(r.getBuildUrl(), openPrLinkAttributes);
+                        sink.rawText(String.valueOf(r.getOpenPrBranchesJenkins().size()));
+                        sink.link_();
+                        sink.text(" / ");
+                        sink.link(GITHUB_URL + r.getRepositoryName() + "/pulls", gitLinkAttributes);
+                        sink.rawText(String.valueOf(r.getOpenPrBranchesGit().size()));
+                        sink.link_();
+                        sink.bold_();
+
+                        openPrJenkinsTotal.addAndGet(
+                                r.getOpenPrBranchesJenkins().size());
+                        openPrGitTotal.addAndGet(r.getOpenPrBranchesGit().size());
+                    }
+                    sink.tableCell_();
+
+                    // others
                     sink.tableCell();
                     if (r.getRestGit().isEmpty()) {
-                        sink.text("-");
+                        sink.text("0 / 0");
                     } else {
                         SinkEventAttributes restLinkAttributes = new SinkEventAttributeSet();
                         restLinkAttributes.addAttribute(
@@ -468,6 +486,7 @@ public class ListBranchesReport extends AbstractJobsReport {
                         sink.link(getGitHubBranchesUrl(r.getRepositoryName()), gitLinkAttributes);
                         sink.rawText(String.valueOf(r.getRestGit().size()));
                         sink.link_();
+                        sink.bold_();
 
                         restJenkinsTotal.addAndGet(r.getRestJenkins().size());
                         restGitTotal.addAndGet(r.getRestGit().size());
@@ -485,31 +504,34 @@ public class ListBranchesReport extends AbstractJobsReport {
         sink.tableRow();
         sink.tableHeaderCell();
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.tableHeaderCell_();
         // branches:
         sink.tableCell();
         sink.text("Total");
         sink.tableCell_();
-        sink.tableHeaderCell();
+        sink.tableHeaderCell(centered);
         sink.text(masterJenkinsTotal.get() + " / " + masterGitTotal.get());
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.text(jiraJenkinsTotal.get() + " / " + jiraGitTotal.get());
+        sink.tableHeaderCell(centered);
+        sink.text(dependabotJenkinsTotal.get() + " / " + dependabotGitTotal.get()
+                + (dependabotClosedTotal.get() > 0 ? " (" + dependabotClosedTotal.get() + " closed)" : ""));
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
-        sink.text(dependabotJenkinsTotal.get() + " / " + dependabotGitTotal.get());
+        sink.tableHeaderCell(centered);
+        // without any readable repository (e.g. no token) the total is unknown, not zero
+        sink.text(
+                repoStatus.stream().anyMatch(Result::isOpenPrChecked)
+                        ? openPrJenkinsTotal.get() + " / " + openPrGitTotal.get()
+                        : "?");
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
+        sink.tableHeaderCell(centered);
         sink.text(restJenkinsTotal.get() + " / " + restGitTotal.get());
         sink.tableHeaderCell_();
-        sink.tableHeaderCell();
+        sink.tableHeaderCell(centered);
         sink.text((masterJenkinsTotal.get()
-                        + jiraJenkinsTotal.get()
                         + dependabotJenkinsTotal.get()
+                        + openPrJenkinsTotal.get()
                         + restJenkinsTotal.get())
                 + " / "
-                + (masterGitTotal.get() + jiraGitTotal.get() + dependabotGitTotal.get() + restGitTotal.get()));
+                + (masterGitTotal.get() + dependabotGitTotal.get() + openPrGitTotal.get() + restGitTotal.get()));
         sink.tableHeaderCell_();
         sink.tableRow_();
 
@@ -526,12 +548,72 @@ public class ListBranchesReport extends AbstractJobsReport {
      * @throws java.io.IOException if any.
      */
     protected static boolean hasDependabotYml(String repositoryName) throws IOException {
-        URL url = new URL(GITHUB_URL + repositoryName + "/blob/master/" + DEPENDABOT_CONFIG);
+        URL url = new URL(GITHUB_URL + repositoryName + "/blob/HEAD/" + DEPENDABOT_CONFIG);
 
         HttpURLConnection con = (HttpURLConnection) url.openConnection();
         con.setRequestMethod("HEAD");
 
         return con.getResponseCode() == HttpURLConnection.HTTP_OK;
+    }
+
+    /**
+     * Read the branches of the repository with an open pull request from the GitHub API. Pull requests
+     * from forks are ignored, since their branches are not part of the repository.
+     *
+     * @param repository the repository name
+     * @return the branch names with the number of their pull request, or empty if they could not be read
+     *         (no token or API error)
+     */
+    private Optional<Map<String, Integer>> getOpenPullRequestBranches(String repository) {
+        String token = System.getenv(GITHUB_TOKEN_ENV);
+        if (StringUtils.isBlank(token)) {
+            return Optional.empty();
+        }
+
+        Map<String, Integer> branches = new HashMap<>();
+        String url = GITHUB_API_URL + repository + "/pulls?state=open&per_page=100";
+        try {
+            while (url != null) {
+                HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                        .header("Accept", "application/vnd.github+json")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-GitHub-Api-Version", "2022-11-28")
+                        .timeout(Duration.ofSeconds(60))
+                        .GET()
+                        .build();
+                HttpResponse<String> response = gitHubClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != HttpURLConnection.HTTP_OK) {
+                    getLog().warn("Failed to read open pull requests of " + repository + " from GitHub: HTTP "
+                            + response.statusCode());
+                    return Optional.empty();
+                }
+
+                for (JsonNode pullRequest : OBJECT_MAPPER.readTree(response.body())) {
+                    JsonNode head = pullRequest.path("head");
+                    if (("apache/" + repository)
+                            .equalsIgnoreCase(
+                                    head.path("repo").path("full_name").asText())) {
+                        branches.put(
+                                head.path("ref").asText(),
+                                pullRequest.path("number").asInt());
+                    }
+                }
+
+                url = response.headers()
+                        .firstValue("Link")
+                        .map(NEXT_PAGE_LINK::matcher)
+                        .filter(Matcher::find)
+                        .map(m -> m.group(1))
+                        .orElse(null);
+            }
+        } catch (IOException e) {
+            getLog().warn("Failed to read open pull requests of " + repository + " from GitHub", e);
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+        return Optional.of(branches);
     }
 
     private Collection<String> getBranches(String repository) throws GitAPIException {
