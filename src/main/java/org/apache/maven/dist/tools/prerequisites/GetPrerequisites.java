@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.maven.artifact.versioning.ArtifactVersion;
@@ -117,6 +118,12 @@ public class GetPrerequisites {
             .filter(entry -> entry.contains("/"))
             .collect(Collectors.toMap(GetPrerequisites::toPluginName, entry -> entry));
 
+    /**
+     * JDK versions written with the legacy {@code 1.} prefix that are commonly referred to without it
+     * (1.5 = 5 up to 1.8 = 8).
+     */
+    private static final Pattern LEGACY_JDK_VERSION = Pattern.compile("^1\\.([5-8])$");
+
     private final Map<String, String> unresolvedPlugins = new LinkedHashMap<>();
 
     /**
@@ -156,6 +163,17 @@ public class GetPrerequisites {
      */
     public Map<String, String> getUnresolvedPlugins() {
         return Collections.unmodifiableMap(unresolvedPlugins);
+    }
+
+    /**
+     * Drop the legacy {@code 1.} prefix of a JDK version from 1.5 to 1.8 (e.g. {@code 1.8} becomes {@code 8}).
+     * Older versions (e.g. {@code 1.4}) and versions without the prefix are returned unchanged.
+     *
+     * @param jdkVersion the JDK version as given in the plugin documentation
+     * @return the normalized JDK version
+     */
+    static String normalizeJdkVersion(String jdkVersion) {
+        return LEGACY_JDK_VERSION.matcher(jdkVersion.trim()).replaceFirst("$1");
     }
 
     /**
@@ -208,7 +226,7 @@ public class GetPrerequisites {
 
         // Leave only version part...
         mavenVersion = mavenVersion.replace("Maven ", "");
-        jdkVersion = jdkVersion.replace("JDK ", "").replace("1.", "");
+        jdkVersion = normalizeJdkVersion(jdkVersion.replace("JDK ", ""));
 
         String pluginVersion = doc.select("pre").text();
         int index = pluginVersion.indexOf("<version>");
@@ -230,7 +248,7 @@ public class GetPrerequisites {
                     .get(systemRequirementsHistorySize)
                     .select("td");
             oldest = "requires Maven " + td.get(1).text() + " + JDK "
-                    + td.get(2).text().replace("1.", "");
+                    + normalizeJdkVersion(td.get(2).text());
         }
 
         return new PluginPrerequisites(
