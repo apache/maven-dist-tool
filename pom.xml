@@ -348,6 +348,7 @@
               <report>list-plugins-prerequisites</report>
               <report>list-master-jobs</report>
               <report>list-branches</report>
+              <report>list-milestones</report>
               <report>committers-stats</report>
               <report>memory-check</report>
             </reports>

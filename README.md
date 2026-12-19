@@ -88,13 +88,16 @@ Navigate to `Settings` → `System` → `About` → `Advanced system settings` �
 
 ### GITHUB_DISTTOOL_TOKEN
 
-The `GITHUB_DISTTOOL_TOKEN` environment variable is used by the `list-branches` report to read the open pull
-requests of every repository from the GitHub API (column "Open PR"). Anonymous access is limited to 60 requests
-per hour, which is not enough for all repositories.
+The `GITHUB_DISTTOOL_TOKEN` environment variable is used to read data of every repository from the GitHub API:
+the open pull requests for the `list-branches` report (column "Open PR") and the open GitHub milestones for the
+`list-milestones` report. Anonymous access is limited to 60 requests per hour, which is not enough for all
+repositories.
 
-The token is optional: without it no GitHub API calls are made and the report is still generated, but "Open PR"
-shows `?`, branches with an open pull request are counted in "Others" and closed Dependabot pull requests are not
-detected.
+The token is optional, without it no GitHub API calls are made:
+
+- `list-milestones` only renders a page saying the token is missing.
+- `list-branches` is still generated, but "Open PR" shows `?`, branches with an open pull request are counted in
+  "Others" and closed Dependabot pull requests are not detected.
 
 Create a [personal access token](https://github.com/settings/tokens): a fine-grained token with
 "Public repositories" (read-only) access or a classic token without any scope is sufficient.
@@ -103,9 +106,6 @@ Store it like the `API_TOKEN`, for example:
 ```bash
 export GITHUB_DISTTOOL_TOKEN=your-github-token
 ```
-
-Without the token the report is still generated, but the "Open PR" column shows `?` and these branches
-are counted in "Others".
 
 [report]: https://ci-maven.apache.org/job/Maven/job/maven-box/job/maven-dist-tool/job/master/site/
 [license]: https://www.apache.org/licenses/LICENSE-2.0
