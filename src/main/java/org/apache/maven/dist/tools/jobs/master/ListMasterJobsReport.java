@@ -41,7 +41,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Generate report with build status of the Jenkins job for the master branch of every Git repository in
+ * Generate report with build status of the Jenkins job for the master/main branch of every Git repository in
  * <a href="https://ci-maven.apache.org/job/Maven/job/maven-box/">{@code maven-box} Apache Hosted Git Folder job</a>.
  * TODO also add maintenance branches (4 vs 3)
  *
@@ -70,7 +70,7 @@ public class ListMasterJobsReport extends AbstractJobsReport {
     /** {@inheritDoc} */
     @Override
     public String getDescription(Locale locale) {
-        return "Shows the status of Jenkins job for the master branch of every Git repository on one page";
+        return "Shows the status of Jenkins job for the master/main branch of every Git repository on one page";
     }
 
     /** {@inheritDoc} */
@@ -104,7 +104,7 @@ public class ListMasterJobsReport extends AbstractJobsReport {
                     + repository);
             return Mono.empty();
         }
-        // find the master node
+        // find the master/main node
         JsonNode jobs = objectNode.get("jobs");
         if (jobs == null || !jobs.isArray()) {
             getLog().warn("Failed to read jobs for " + repository + " Jenkins job " + MAVENBOX_JOBS_BASE_URL
@@ -112,7 +112,10 @@ public class ListMasterJobsReport extends AbstractJobsReport {
             return Mono.empty();
         }
         return Mono.just(jobs.valueStream()
-                .filter(n -> n.get("name").asText().equals("master"))
+                .filter(n -> {
+                    String name = n.get("name").asText();
+                    return "master".equals(name) || "main".equals(name);
+                })
                 .findFirst()
                 .map(n -> {
                     JsonNode lastBuild = n.get("lastBuild");
@@ -138,7 +141,7 @@ public class ListMasterJobsReport extends AbstractJobsReport {
                     return result;
                 })
                 .orElseGet(() -> {
-                    getLog().info("No master job found for " + repository + " at " + MAVENBOX_JOBS_BASE_URL
+                    getLog().info("No master/main job found for " + repository + " at " + MAVENBOX_JOBS_BASE_URL
                             + repository);
                     Result result = new Result(repository, MAVENBOX_JOBS_BASE_URL + repository);
                     result.setStatus("MISSING");
@@ -176,7 +179,7 @@ public class ListMasterJobsReport extends AbstractJobsReport {
         sink.link(MAVENBOX_JOBS_BASE_URL + "..");
         sink.text("Jenkins jobs");
         sink.link_();
-        sink.text(" for the master branch of " + repoStatus.size() + " repositories, worst status first: ");
+        sink.text(" for the master/main branch of " + repoStatus.size() + " repositories, worst status first: ");
         sink.text(groupedResults.entrySet().stream()
                         .sorted(Map.Entry.comparingByKey(resultComparator()))
                         .map(e -> e.getValue().size() + " " + e.getKey().toLowerCase(Locale.ROOT))
