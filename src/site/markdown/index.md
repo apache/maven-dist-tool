@@ -38,7 +38,7 @@ In addition, dist-tool-plugin provides report for some interesting information a
 
 or [MavenBox Jenkins Jobs](https://ci-maven.apache.org/job/Maven/job/maven-box/):
 
-* [List Master Jobs][9] report, displaying the status of Jenkins jobs for the master branch of every Git repository on one page,
+* [List Master Jobs][9] report, displaying the status of Jenkins jobs for the master/main branch of every Git repository on one page,
 
 * [List Branches][10] report, displaying Jenkins branches vs Git branches by types of branches (master, Jira, dependabot, other).
 
