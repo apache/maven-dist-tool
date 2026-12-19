@@ -344,6 +344,7 @@
               <report>check-source-release</report>
               <report>check-index-page</report>
               <report>check-pgp-keys</report>
+              <report>check-team-list</report>
               <report>check-errors</report>
               <report>list-plugins-prerequisites</report>
               <report>list-master-jobs</report>
