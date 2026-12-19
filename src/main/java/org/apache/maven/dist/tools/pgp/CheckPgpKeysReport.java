@@ -32,6 +32,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.maven.dist.tools.AbstractDistCheckReport;
 import org.apache.maven.dist.tools.ConfigurationLineInfo;
@@ -201,7 +203,7 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
 
             sink.numberedListItem();
             sink.verbatim(BOLD);
-            sink.rawText(editKey1);
+            sink.text(editKey1);
             sink.verbatim_();
             if (!publishKey2.equals(editKey1)) {
                 sink.rawText("edit (committer) ");
@@ -209,7 +211,7 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
                 sink.rawText(" publish (PMC)");
 
                 sink.verbatim(BOLD);
-                sink.rawText(publishKey2);
+                sink.text(publishKey2);
                 sink.verbatim_();
             }
             sink.numberedListItem_();
@@ -236,9 +238,13 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
         }
     }
 
-    private static class KeysIterator implements Iterator<String> {
+    static class KeysIterator implements Iterator<String> {
         private static final String BEGIN = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
         private static final String END = "-----END PGP PUBLIC KEY BLOCK-----";
+
+        static final String NO_DESCRIPTION = "(key block without description)";
+
+        private static final Pattern KEY_START = Pattern.compile("^(?=(?:pub|sec)\\s)", Pattern.MULTILINE);
 
         private String content;
 
@@ -254,16 +260,28 @@ public class CheckPgpKeysReport extends AbstractDistCheckReport {
         @Override
         public String next() {
             // get only gpg --list-sigs <ID>, not armoured content
-            String id = content.substring(0, content.indexOf(BEGIN)).trim();
-            // and even strip variable complex content: pub and uid are the 2 (or 3, it depends) interesting lines here
-            int uid = id.indexOf("uid    ");
-            if (uid > 0) {
-                int eol = id.indexOf('\n', uid);
-                id = id.substring(0, eol);
-            }
-
+            String description = content.substring(0, content.indexOf(BEGIN)).trim();
             content = content.substring(content.indexOf(END) + END.length()).trim();
-            return id;
+
+            if (description.isEmpty()) {
+                return NO_DESCRIPTION;
+            }
+            // several keys may be described before one armoured block
+            return KEY_START
+                    .splitAsStream(description)
+                    .map(String::trim)
+                    .filter(key -> !key.isEmpty())
+                    .map(KeysIterator::stripDetails)
+                    .collect(Collectors.joining("\n\n"));
+        }
+
+        /**
+         * Strip variable complex content: pub and uid are the 2 (or 3, it depends) interesting lines here.
+         */
+        private static String stripDetails(String key) {
+            int uid = key.indexOf("uid    ");
+            int eol = uid > 0 ? key.indexOf('\n', uid) : -1;
+            return eol > 0 ? key.substring(0, eol) : key;
         }
     }
 }
