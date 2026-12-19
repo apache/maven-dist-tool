@@ -22,8 +22,6 @@ Todo
 
 ### Index Pages
 
-* check consistency between team information in [Maven parent pom][1] and in Apache LDAP [maven][2] and [maven-pmc][3] groups
-
 # Done
 
 * See where to publish the result on Maven site
