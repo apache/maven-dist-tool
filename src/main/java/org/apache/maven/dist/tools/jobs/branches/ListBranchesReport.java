@@ -19,13 +19,6 @@
 package org.apache.maven.dist.tools.jobs.branches;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URL;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -36,23 +29,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.dist.tools.JsonRetry;
 import org.apache.maven.dist.tools.jobs.AbstractJobsReport;
+import org.apache.maven.dist.tools.jobs.GitHubApi;
 import org.apache.maven.doxia.sink.Sink;
 import org.apache.maven.doxia.sink.SinkEventAttributes;
 import org.apache.maven.doxia.sink.impl.SinkEventAttributeSet;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.reporting.MavenReportException;
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.lib.Ref;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -66,22 +53,7 @@ import reactor.core.scheduler.Schedulers;
  */
 @Mojo(name = "list-branches", requiresProject = false)
 public class ListBranchesReport extends AbstractJobsReport {
-    private static final String GITHUB_URL = "https://github.com/apache/";
-
     private static final String DEPENDABOT_CONFIG = ".github/dependabot.yml";
-
-    private static final String GITHUB_API_URL = "https://api.github.com/repos/apache/";
-
-    /**
-     * Environment variable with the GitHub API token, used to read the open pull requests.
-     */
-    private static final String GITHUB_TOKEN_ENV = "GITHUB_DISTTOOL_TOKEN";
-
-    private static final Pattern NEXT_PAGE_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
-
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
-    private final HttpClient gitHubClient = HttpClient.newHttpClient();
 
     /**
      * List Branches Constructor.
@@ -112,8 +84,8 @@ public class ListBranchesReport extends AbstractJobsReport {
         if (skipWithoutApiToken("List Branches")) {
             return;
         }
-        if (StringUtils.isBlank(System.getenv(GITHUB_TOKEN_ENV))) {
-            getLog().warn(GITHUB_TOKEN_ENV
+        if (!GitHubApi.hasToken()) {
+            getLog().warn(GitHubApi.TOKEN_ENV
                     + " is not set: skipping all GitHub API calls, open pull requests can't be determined");
         }
         Collection<String> repositoryNames = repositoryNames();
@@ -273,7 +245,7 @@ public class ListBranchesReport extends AbstractJobsReport {
         sink.rawText("Open PR: branches with an open pull request (except Dependabot branches), "
                 + "<code>0 / 0</code> means there are no branches with an open pull request, "
                 + "<code>?</code> means the pull requests could not be read from the GitHub API "
-                + "(the <code>" + GITHUB_TOKEN_ENV + "</code> environment variable is required), "
+                + "(the <code>" + GitHubApi.TOKEN_ENV + "</code> environment variable is required), "
                 + "these branches are then counted in Others, without their Jenkins jobs "
                 + "(named <code>PR-n</code>), and closed Dependabot pull requests are not detected.");
         sink.paragraph_();
@@ -371,7 +343,7 @@ public class ListBranchesReport extends AbstractJobsReport {
                     sink.tableCell();
                     if (r.getDependabotBranchesGit().isEmpty()) {
                         try {
-                            if (hasDependabotYml(r.getRepositoryName())) {
+                            if (hasFile(r.getRepositoryName(), DEPENDABOT_CONFIG)) {
                                 sink.text("0 / 0");
                             } else {
                                 sink.link(GITHUB_URL + r.getRepositoryName() + "/tree/HEAD/.github");
@@ -541,22 +513,6 @@ public class ListBranchesReport extends AbstractJobsReport {
     }
 
     /**
-     * <p>hasDependabotYml.</p>
-     *
-     * @param repositoryName a {@link java.lang.String} object
-     * @return a boolean
-     * @throws java.io.IOException if any.
-     */
-    protected static boolean hasDependabotYml(String repositoryName) throws IOException {
-        URL url = new URL(GITHUB_URL + repositoryName + "/blob/HEAD/" + DEPENDABOT_CONFIG);
-
-        HttpURLConnection con = (HttpURLConnection) url.openConnection();
-        con.setRequestMethod("HEAD");
-
-        return con.getResponseCode() == HttpURLConnection.HTTP_OK;
-    }
-
-    /**
      * Read the branches of the repository with an open pull request from the GitHub API. Pull requests
      * from forks are ignored, since their branches are not part of the repository.
      *
@@ -565,46 +521,20 @@ public class ListBranchesReport extends AbstractJobsReport {
      *         (no token or API error)
      */
     private Optional<Map<String, Integer>> getOpenPullRequestBranches(String repository) {
-        String token = System.getenv(GITHUB_TOKEN_ENV);
-        if (StringUtils.isBlank(token)) {
+        if (!GitHubApi.hasToken()) {
             return Optional.empty();
         }
 
         Map<String, Integer> branches = new HashMap<>();
-        String url = GITHUB_API_URL + repository + "/pulls?state=open&per_page=100";
         try {
-            while (url != null) {
-                HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                        .header("Accept", "application/vnd.github+json")
-                        .header("Authorization", "Bearer " + token)
-                        .header("X-GitHub-Api-Version", "2022-11-28")
-                        .timeout(Duration.ofSeconds(60))
-                        .GET()
-                        .build();
-                HttpResponse<String> response = gitHubClient.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() != HttpURLConnection.HTTP_OK) {
-                    getLog().warn("Failed to read open pull requests of " + repository + " from GitHub: HTTP "
-                            + response.statusCode());
-                    return Optional.empty();
+            for (JsonNode pullRequest : GitHubApi.list(repository, "pulls?state=open")) {
+                JsonNode head = pullRequest.path("head");
+                if (("apache/" + repository)
+                        .equalsIgnoreCase(head.path("repo").path("full_name").asText())) {
+                    branches.put(
+                            head.path("ref").asText(),
+                            pullRequest.path("number").asInt());
                 }
-
-                for (JsonNode pullRequest : OBJECT_MAPPER.readTree(response.body())) {
-                    JsonNode head = pullRequest.path("head");
-                    if (("apache/" + repository)
-                            .equalsIgnoreCase(
-                                    head.path("repo").path("full_name").asText())) {
-                        branches.put(
-                                head.path("ref").asText(),
-                                pullRequest.path("number").asInt());
-                    }
-                }
-
-                url = response.headers()
-                        .firstValue("Link")
-                        .map(NEXT_PAGE_LINK::matcher)
-                        .filter(Matcher::find)
-                        .map(m -> m.group(1))
-                        .orElse(null);
             }
         } catch (IOException e) {
             getLog().warn("Failed to read open pull requests of " + repository + " from GitHub", e);
@@ -614,22 +544,5 @@ public class ListBranchesReport extends AbstractJobsReport {
             return Optional.empty();
         }
         return Optional.of(branches);
-    }
-
-    private Collection<String> getBranches(String repository) throws GitAPIException {
-        final var refs = Git.lsRemoteRepository()
-                .setHeads(true)
-                .setTags(false)
-                .setRemote(GITHUB_URL + repository + ".git")
-                .call();
-
-        final var branches = new ArrayList<String>();
-        for (final Ref ref : refs) {
-            final var name = ref.getName();
-            var branch = name.substring(11);
-            branches.add(branch);
-            System.out.println(branch);
-        }
-        return branches;
     }
 }

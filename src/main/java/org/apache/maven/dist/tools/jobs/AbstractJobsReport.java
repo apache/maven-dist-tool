@@ -19,6 +19,8 @@
 package org.apache.maven.dist.tools.jobs;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -31,12 +33,17 @@ import org.apache.maven.doxia.sink.Sink;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.reporting.AbstractMavenReport;
 import org.apache.maven.reporting.MavenReportException;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.Ref;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 public abstract class AbstractJobsReport extends AbstractMavenReport {
     protected static final String GITBOX_URL = "https://gitbox.apache.org/repos/asf";
+
+    protected static final String GITHUB_URL = "https://github.com/apache/";
 
     @Parameter(defaultValue = "8", property = "dist-tool.jobs.concurrency")
     protected int concurrency;
@@ -116,5 +123,49 @@ public abstract class AbstractJobsReport extends AbstractMavenReport {
         } catch (IOException e) {
             throw new MavenReportException("Failed to extract repositorynames from Gitbox " + GITBOX_URL, e);
         }
+    }
+
+    /**
+     * Check if a file exists on the default branch of a repository on GitHub, this needs no token.
+     *
+     * @param repository the repository name
+     * @param path the path of the file
+     * @return {@code true} if the file exists, {@code false} if not
+     * @throws IOException if it can't be checked, e.g. because of rate limiting
+     */
+    protected static boolean hasFile(String repository, String path) throws IOException {
+        String url = GITHUB_URL + repository + "/blob/HEAD/" + path;
+        HttpURLConnection con = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        con.setRequestMethod("HEAD");
+        con.setConnectTimeout(60_000);
+        con.setReadTimeout(60_000);
+
+        int status = con.getResponseCode();
+        return switch (status) {
+            case HttpURLConnection.HTTP_OK -> true;
+            case HttpURLConnection.HTTP_NOT_FOUND -> false;
+            default -> throw new IOException("HTTP " + status + " for " + url);
+        };
+    }
+
+    /**
+     * Read the branches of a repository from GitHub with {@code git ls-remote}, this needs no token.
+     *
+     * @param repository the repository name
+     * @return the branch names
+     * @throws GitAPIException if the branches can't be read
+     */
+    protected static Collection<String> getBranches(String repository) throws GitAPIException {
+        Collection<Ref> refs = Git.lsRemoteRepository()
+                .setHeads(true)
+                .setTags(false)
+                .setRemote(GITHUB_URL + repository + ".git")
+                .call();
+
+        Collection<String> branches = new ArrayList<>();
+        for (Ref ref : refs) {
+            branches.add(ref.getName().substring("refs/heads/".length()));
+        }
+        return branches;
     }
 }

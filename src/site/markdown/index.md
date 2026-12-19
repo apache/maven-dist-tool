@@ -42,6 +42,8 @@ or [MavenBox Jenkins Jobs](https://ci-maven.apache.org/job/Maven/job/maven-box/)
 
 * [List Branches][10] report, displaying Jenkins branches vs Git branches by types of branches (master, Jira, dependabot, other).
 
+* [List GitHub Milestones][12] report, displaying the open GitHub milestones of every Git repository and their conflicts.
+
 Notice that this plugin is actually intended for Maven itself only: if interest is expressed to use it
 in other context, it would require more configurations.
 
@@ -62,3 +64,4 @@ _Powered by [QuickPerf](https://github.com/quick-perf/)_
 [9]: ./dist-tool-master-jobs.html
 [10]: ./dist-tool-branches.html
 [11]: ./dist-tool-memory-check.html
+[12]: ./dist-tool-milestones.html
