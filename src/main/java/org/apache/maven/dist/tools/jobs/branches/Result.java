@@ -18,6 +18,7 @@
  */
 package org.apache.maven.dist.tools.jobs.branches;
 
+import java.util.ArrayList;
 import java.util.Collection;
 
 /**
@@ -30,14 +31,17 @@ public class Result {
 
     private final String buildUrl;
 
+    private String masterBranchName;
     private int masterBranchesGit;
     private int masterBranchesJenkins;
 
-    private Collection<String> jiraBranchesGit;
-    private Collection<String> jiraBranchesJenkins;
-
     private Collection<String> dependabotBranchesGit;
     private Collection<String> dependabotBranchesJenkins;
+    private Collection<String> dependabotBranchesClosed = new ArrayList<>();
+
+    private boolean openPrChecked;
+    private Collection<String> openPrBranchesGit = new ArrayList<>();
+    private Collection<String> openPrBranchesJenkins = new ArrayList<>();
 
     private Collection<String> restGit;
     private Collection<String> restJenkins;
@@ -51,6 +55,24 @@ public class Result {
     public Result(String repositoryName, String buildUrl) {
         this.repositoryName = repositoryName;
         this.buildUrl = buildUrl;
+    }
+
+    /**
+     * Name of the main branch of the repository ({@code master} or {@code main}).
+     *
+     * @return the branch name, or {@code null} if the repository has neither of them
+     */
+    public String getMasterBranchName() {
+        return masterBranchName;
+    }
+
+    /**
+     * <p>Setter for the field <code>masterBranchName</code>.</p>
+     *
+     * @param masterBranchName the name of the main branch ({@code master} or {@code main})
+     */
+    public void setMasterBranchName(String masterBranchName) {
+        this.masterBranchName = masterBranchName;
     }
 
     /**
@@ -87,42 +109,6 @@ public class Result {
      */
     public void setMasterBranchesJenkins(int masterBranchesJenkins) {
         this.masterBranchesJenkins = masterBranchesJenkins;
-    }
-
-    /**
-     * <p>Getter for the field <code>jiraBranchesGit</code>.</p>
-     *
-     * @return a {@link java.util.Collection} object
-     */
-    public Collection<String> getJiraBranchesGit() {
-        return jiraBranchesGit;
-    }
-
-    /**
-     * <p>Setter for the field <code>jiraBranchesGit</code>.</p>
-     *
-     * @param jiraBranches a {@link java.util.Collection} object
-     */
-    public void setJiraBranchesGit(Collection<String> jiraBranches) {
-        this.jiraBranchesGit = jiraBranches;
-    }
-
-    /**
-     * <p>Getter for the field <code>jiraBranchesJenkins</code>.</p>
-     *
-     * @return a {@link java.util.Collection} object
-     */
-    public Collection<String> getJiraBranchesJenkins() {
-        return jiraBranchesJenkins;
-    }
-
-    /**
-     * <p>Setter for the field <code>jiraBranchesJenkins</code>.</p>
-     *
-     * @param jiraBranchesJenkins a {@link java.util.Collection} object
-     */
-    public void setJiraBranchesJenkins(Collection<String> jiraBranchesJenkins) {
-        this.jiraBranchesJenkins = jiraBranchesJenkins;
     }
 
     /**
@@ -216,12 +202,84 @@ public class Result {
     }
 
     /**
+     * Dependabot branches whose pull request was closed or merged, but the branch was not deleted.
+     *
+     * @return a {@link java.util.Collection} object
+     */
+    public Collection<String> getDependabotBranchesClosed() {
+        return dependabotBranchesClosed;
+    }
+
+    /**
+     * <p>Setter for the field <code>dependabotBranchesClosed</code>.</p>
+     *
+     * @param dependabotBranchesClosed a {@link java.util.Collection} object
+     */
+    public void setDependabotBranchesClosed(Collection<String> dependabotBranchesClosed) {
+        this.dependabotBranchesClosed = dependabotBranchesClosed;
+    }
+
+    /**
+     * Whether the open pull requests of the repository could be read from GitHub.
+     *
+     * @return {@code true} if the open pull requests could be read
+     */
+    public boolean isOpenPrChecked() {
+        return openPrChecked;
+    }
+
+    /**
+     * <p>Setter for the field <code>openPrChecked</code>.</p>
+     *
+     * @param openPrChecked whether the open pull requests could be read
+     */
+    public void setOpenPrChecked(boolean openPrChecked) {
+        this.openPrChecked = openPrChecked;
+    }
+
+    /**
+     * Branches with an open pull request.
+     *
+     * @return a {@link java.util.Collection} object
+     */
+    public Collection<String> getOpenPrBranchesGit() {
+        return openPrBranchesGit;
+    }
+
+    /**
+     * <p>Setter for the field <code>openPrBranchesGit</code>.</p>
+     *
+     * @param openPrBranchesGit a {@link java.util.Collection} object
+     */
+    public void setOpenPrBranchesGit(Collection<String> openPrBranchesGit) {
+        this.openPrBranchesGit = openPrBranchesGit;
+    }
+
+    /**
+     * Branches with an open pull request that have a Jenkins job.
+     *
+     * @return a {@link java.util.Collection} object
+     */
+    public Collection<String> getOpenPrBranchesJenkins() {
+        return openPrBranchesJenkins;
+    }
+
+    /**
+     * <p>Setter for the field <code>openPrBranchesJenkins</code>.</p>
+     *
+     * @param openPrBranchesJenkins a {@link java.util.Collection} object
+     */
+    public void setOpenPrBranchesJenkins(Collection<String> openPrBranchesJenkins) {
+        this.openPrBranchesJenkins = openPrBranchesJenkins;
+    }
+
+    /**
      * <p>getTotalGit.</p>
      *
      * @return a int
      */
     public final int getTotalGit() {
-        return masterBranchesGit + jiraBranchesGit.size() + dependabotBranchesGit.size() + restGit.size();
+        return masterBranchesGit + dependabotBranchesGit.size() + openPrBranchesGit.size() + restGit.size();
     }
 
     /**
@@ -231,8 +289,8 @@ public class Result {
      */
     public final int getTotalJenkins() {
         return masterBranchesJenkins
-                + jiraBranchesJenkins.size()
                 + dependabotBranchesJenkins.size()
+                + openPrBranchesJenkins.size()
                 + restJenkins.size();
     }
 }
