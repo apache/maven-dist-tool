@@ -57,6 +57,7 @@ under the License.
             </item>
             <item name="Check Index Pages" href="dist-tool-check-index-page.html" />
             <item name="Check PGP KEYS" href="dist-tool-check-pgp-keys.html" />
+            <item name="Check Team List" href="dist-tool-check-team-list.html" />
             <item name="Check Errors" href="dist-tool-check-errors.html" />
         </menu>
         <menu name="Dist Tool Informations">
