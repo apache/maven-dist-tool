@@ -66,9 +66,6 @@ under the License.
             <item name="List GitHub Milestones" href="dist-tool-milestones.html" />
             <item name="Committers Stats" href="dist-tool-committers-stats.html" />
         </menu>
-        <menu name="for dev">
-            <item name="TODO" href="todo.html" />
-        </menu>
         <menu ref="reports"/>
     </body>
 </site>

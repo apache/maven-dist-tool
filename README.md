@@ -34,7 +34,7 @@ mvn verify site
 Configuration
 -------
 
-### API_TOKEN (currently disabled)
+### API_TOKEN (currently disabled, see [#289](https://github.com/apache/maven-dist-tool/issues/289))
 
 The `API_TOKEN` environment variable is needed by the two Jenkins reports (`list-master-jobs` and
 `list-branches`), since `ci-maven.apache.org` doesn't allow anonymous access to its JSON API.

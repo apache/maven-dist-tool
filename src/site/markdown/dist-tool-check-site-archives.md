@@ -20,7 +20,7 @@
 dist-tool Check Site Archives
 =====
 
-TODO: create a goal to automate detection of past minor releases to delete
+TODO: create a goal to automate detection of past minor releases to delete, see [#286](https://github.com/apache/maven-dist-tool/issues/286)
 
 idea: detect non-latest patch release site archive, to be deleted as we want to keep only 1 site archive per minor x.y
 
@@ -52,7 +52,7 @@ individual Maven project archives:
 - [wagon-archives/](https://svn.apache.org/repos/asf/maven/website/components/wagon-archives/)
 - [wrapper-archives/](https://svn.apache.org/repos/asf/maven/website/components/wrapper-archives/)
 
-TODO: should we do the same for Maven core itself or not? = [ref/](https://svn.apache.org/repos/asf/maven/website/components/ref/)
+TODO: should we do the same for Maven core itself or not? = [ref/](https://svn.apache.org/repos/asf/maven/website/components/ref/), see [#290](https://github.com/apache/maven-dist-tool/issues/290)
 
 ## Doxia website [components](https://svn.apache.org/repos/asf/maven/doxia/website/components/)
 
