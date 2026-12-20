@@ -167,7 +167,7 @@ public class MemoryCheckReport extends AbstractDistCheckReport {
 
     private List<GHWorkflowJob> getLatestBuildStatus() {
         try {
-            // FIXME we should use some GH token
+            // FIXME we should use some GH token, see https://github.com/apache/maven-dist-tool/issues/287
             return StreamSupport.stream(
                             GitHub.connectAnonymously()
                                     .getRepository(GITHUB_REPOSITORY)

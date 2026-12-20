@@ -415,6 +415,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         sink.listItem_();
         sink.list_();
         sink.paragraph();
+        // TODO replace outdated text, see https://github.com/apache/maven-dist-tool/issues/288
         sink.text("Older artifacts exploration is Work In Progress...");
         sink.paragraph_();
         sink.section1_();
@@ -526,7 +527,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
      * @return regex
      */
     protected static String getSourceReleasePattern(String artifact) {
-        /// not the safest
+        // TODO not the safest, see https://github.com/apache/maven-dist-tool/issues/288
         return "^" + artifact + "-([0-9].*)-source-release.*$";
     }
 

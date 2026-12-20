@@ -43,7 +43,8 @@ import reactor.core.publisher.Mono;
 /**
  * Generate report with build status of the Jenkins job for the master/main branch of every Git repository in
  * <a href="https://ci-maven.apache.org/job/Maven/job/maven-box/">{@code maven-box} Apache Hosted Git Folder job</a>.
- * TODO also add maintenance branches (4 vs 3)
+ * TODO also add maintenance branches (4 vs 3), see
+ * <a href="https://github.com/apache/maven-dist-tool/issues/280">#280</a>
  *
  * @author Robert Scholte
  */

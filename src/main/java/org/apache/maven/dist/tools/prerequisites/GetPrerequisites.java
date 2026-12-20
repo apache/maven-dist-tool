@@ -45,7 +45,8 @@ public class GetPrerequisites {
      * {@code https://maven.apache.org/plugins/<name>/}, or the documentation path relative to
      * {@code https://maven.apache.org/} (ending with the plugin name), if it is not.
      * <p>
-     * TODO Currently hard code should be somehow extracted from the configuration file....
+     * TODO Currently hard code should be somehow extracted from the configuration file, see
+     * <a href="https://github.com/apache/maven-dist-tool/issues/285">#285</a>
      */
     public static final String[] PLUGIN_NAMES = {
         "maven-acr-plugin",
@@ -217,7 +218,7 @@ public class GetPrerequisites {
         String mavenVersion = elementsByAttributeA.first().text();
         String jdkVersion = elementsByAttributeB.first().text();
 
-        // FIXME: Sometimes it happens that the indexes are swapped (I don't know why...I have to find out why...)
+        // safeguard in case the rows are swapped
         if (mavenVersion.startsWith("JDK")) {
             String tmp = jdkVersion;
             jdkVersion = mavenVersion;

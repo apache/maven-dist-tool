@@ -276,6 +276,7 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
             // short term: hard code
             // checking from https://github.com/apache/maven-site/blob/master/pom.xml#L64
             // TODO get from https://release-catalog.apache.org/project_releases.json
+            // see https://github.com/apache/maven-dist-tool/issues/284
             if (aLine.getVersionRange().containsVersion(new DefaultArtifactVersion("1.0"))) {
                 return "1.0.6";
             } else {

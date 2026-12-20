@@ -36,6 +36,7 @@ pipeline {
 
         stage('Build') {
             steps {
+                // TODO provide the credentials, see https://github.com/apache/maven-dist-tool/issues/289
                 //withCredentials([string(credentialsId: 'API_TOKEN', variable: 'API_TOKEN'),
                 //                 string(credentialsId: 'GITHUB_DISTTOOL_TOKEN', variable: 'GITHUB_DISTTOOL_TOKEN')]) {
                     withMaven(jdk:'jdk_25_latest', maven:'maven_3_latest', publisherStrategy: 'EXPLICIT', mavenLocalRepo:'.repository') {
@@ -54,6 +55,7 @@ pipeline {
 
         stage('Check errors') {
             steps {
+                // TODO check if the token is needed here, see https://github.com/apache/maven-dist-tool/issues/289
                 //withCredentials([string(credentialsId: 'API_TOKEN', variable: 'API_TOKEN')]) {
                     withMaven(jdk:'jdk_25_latest', maven:'maven_3_latest', mavenLocalRepo:'.repository', publisherStrategy: 'EXPLICIT') {
                         sh "mvn -ntp -V -e failsafe:integration-test"
