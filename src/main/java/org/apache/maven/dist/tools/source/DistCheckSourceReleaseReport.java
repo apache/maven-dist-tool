@@ -197,7 +197,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         if (cli.isNoCentral()) {
             sink.rawText(" ");
         } else {
-            sink.rawText(cli.getReleaseDateFromMetadata());
+            sink.rawText(cli.getReleaseDateText());
         }
         sink.tableCell_();
 

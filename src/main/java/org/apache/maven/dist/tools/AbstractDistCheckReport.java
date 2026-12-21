@@ -26,10 +26,15 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -296,8 +301,6 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
             MetadataXpp3Reader metadataReader = new MetadataXpp3Reader();
             Metadata metadata = metadataReader.read(input);
 
-            aLine.setMetadata(metadata);
-
             String version;
             if (aLine.getVersionRange() != null) {
                 if (aLine.getVersionRange().hasRestrictions()) {
@@ -342,10 +345,55 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
                 }
             }
 
+            if (!"NA".equals(version)) {
+                aLine.setReleaseDate(readReleaseDate(aLine.getVersionnedPomFileURL(repoBaseUrl, version)));
+            }
+
             return version;
         } catch (IOException | XmlPullParserException ex) {
             throw new MavenReportException("error while reading " + metadataUrl, ex);
         }
+    }
+
+    /**
+     * Read the release date of a version from the <code>Last-Modified</code> header of its POM.
+     * <code>lastUpdated</code> from <code>maven-metadata.xml</code> cannot be used, as it is the date of the last
+     * change of the whole artifact, not of a specific version.
+     *
+     * @param pomUrl URL of the POM of the version
+     * @return the release date, or <code>null</code> if it could not be read
+     */
+    private LocalDate readReleaseDate(String pomUrl) {
+        try {
+            HttpURLConnection con =
+                    (HttpURLConnection) URI.create(pomUrl).toURL().openConnection();
+            con.setRequestMethod("HEAD");
+            try {
+                if (con.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                    LocalDate releaseDate = toReleaseDate(con.getLastModified());
+                    if (releaseDate != null) {
+                        return releaseDate;
+                    }
+                }
+                getLog().warn("unable to read release date from " + pomUrl + ": HTTP " + con.getResponseCode()
+                        + ", Last-Modified " + con.getHeaderField("Last-Modified"));
+            } finally {
+                con.disconnect();
+            }
+        } catch (IOException ex) {
+            getLog().warn("unable to read release date from " + pomUrl, ex);
+        }
+        return null;
+    }
+
+    /**
+     * Convert the value of a <code>Last-Modified</code> header to a date in UTC.
+     *
+     * @param lastModified milliseconds since the epoch, as returned by {@link HttpURLConnection#getLastModified()}
+     * @return the date, or <code>null</code> if the header was missing (value <code>0</code>)
+     */
+    static LocalDate toReleaseDate(long lastModified) {
+        return (lastModified <= 0) ? null : LocalDate.ofInstant(Instant.ofEpochMilli(lastModified), ZoneOffset.UTC);
     }
 
     /**

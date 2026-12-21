@@ -20,8 +20,8 @@ package org.apache.maven.dist.tools.index;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.time.Period;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -53,6 +53,12 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
 
     /** Constant <code>POMS_INDEX_URL="<a href="https://maven.apache.org/pom/">...</a>"</code> */
     public static final String POMS_INDEX_URL = "https://maven.apache.org/pom/";
+
+    /**
+     * Maximum difference in days between the release date and the date on the index page. The release date is the
+     * date of staging, while the date on the index page is chosen by the release manager, often the end of the vote.
+     */
+    static final int MAX_DAYS_DIFFERENCE = 14;
 
     private static final IndexPage[] INDEX_PAGES = new IndexPage[] {
         new IndexPage("https://maven.apache.org/plugins/", "Plugins", 4, true),
@@ -141,14 +147,14 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
         sink.link(cli.getMetadataFileURL(repoBaseUrl));
         sink.rawText("maven-metadata.xml");
         sink.link_();
-        sink.rawText(": " + cli.getReleaseDateFromMetadata() + " - " + cipr.indexVersion);
+        sink.rawText(": " + cli.getReleaseDateText() + " - " + cipr.getVersion());
         sink.tableCell_();
 
         // index page column
         sink.tableCell();
         if (displayDate) {
             sink.rawText(cipr.indexDate);
-            if ((cipr.indexDate != null) && isDateSimilar(cli.getReleaseDateFromMetadata(), cipr.indexDate)) {
+            if ((cipr.indexDate != null) && isDateSimilar(cli.getReleaseDate(), cipr.indexDate)) {
                 iconSuccess(sink);
             } else {
                 iconWarning(sink);
@@ -174,18 +180,27 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
         sink.tableRow_();
     }
 
-    private boolean isDateSimilar(String metadataDate, String indexDate) {
-        try {
-            LocalDate d1 = LocalDate.parse(metadataDate);
-            LocalDate d2 = LocalDate.parse(indexDate);
-
-            long daysDifference = Period.between(d1, d2).getDays();
-            return Math.abs(daysDifference) < 7; // ok for 7 days difference
-        } catch (DateTimeParseException pe) {
-            getLog().warn("Unable to parse dates for fields from metadata:\"" + metadataDate + "\" and index:\""
-                    + indexDate + "\"");
+    private boolean isDateSimilar(LocalDate releaseDate, String indexDate) {
+        if (releaseDate == null) {
             return false;
         }
+        try {
+            return isDateSimilar(releaseDate, LocalDate.parse(indexDate));
+        } catch (DateTimeParseException pe) {
+            getLog().warn("Unable to parse date from index:\"" + indexDate + "\"");
+            return false;
+        }
+    }
+
+    /**
+     * Check if the date on the index page is close enough to the release date.
+     *
+     * @param releaseDate the release date
+     * @param indexDate the date on the index page
+     * @return <code>true</code> if the dates differ by at most {@value #MAX_DAYS_DIFFERENCE} days
+     */
+    static boolean isDateSimilar(LocalDate releaseDate, LocalDate indexDate) {
+        return Math.abs(ChronoUnit.DAYS.between(releaseDate, indexDate)) <= MAX_DAYS_DIFFERENCE;
     }
 
     /** {@inheritDoc} */
@@ -208,7 +223,9 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
         sink.section1();
         sink.paragraph();
         sink.rawText("Check that index pages have been updated with latest release info available in central"
-                + " repository <code>maven-metadata.xml</code>.");
+                + " repository <code>maven-metadata.xml</code>. The POM date is the <code>Last-Modified</code> date of"
+                + " the POM of this version in the central repository (i.e. when the release was staged), it may differ"
+                + " by up to " + MAX_DAYS_DIFFERENCE + " days from the date on the index page.");
         sink.paragraph_();
         sink.section1_();
 
@@ -235,7 +252,7 @@ public class DistCheckIndexPageReport extends AbstractDistCheckReport {
             sink.tableHeaderCell();
             sink.rawText("maven-metadata.xml ");
             if (indexPage.containsDate) {
-                sink.rawText("lastUpdated - ");
+                sink.rawText("POM date - ");
             }
             sink.rawText("latest");
             sink.tableHeaderCell_();
