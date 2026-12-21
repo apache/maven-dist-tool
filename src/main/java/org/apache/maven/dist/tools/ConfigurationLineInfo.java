@@ -18,13 +18,11 @@
  */
 package org.apache.maven.dist.tools;
 
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.TemporalAccessor;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
-import org.apache.maven.artifact.repository.metadata.Metadata;
 import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
 import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.dist.tools.index.DistCheckIndexPageReport;
@@ -50,7 +48,7 @@ public class ConfigurationLineInfo {
 
     private String forceVersion;
     private final String indexPageUrl;
-    private Metadata metadata;
+    private LocalDate releaseDate;
 
     /**
      * <p>Constructor for ConfigurationLineInfo based on a /directory entry.</p>
@@ -222,21 +220,29 @@ public class ConfigurationLineInfo {
         return getBaseURL(repoBaseUrl, version + URLSEP + artifactId + "-" + version + ".pom");
     }
 
-    void setMetadata(Metadata aMetadata) {
-        this.metadata = aMetadata;
+    void setReleaseDate(LocalDate releaseDate) {
+        this.releaseDate = releaseDate;
     }
 
     /**
-     * <p>getReleaseDateFromMetadata.</p>
+     * Release date of the checked version, i.e. the <code>Last-Modified</code> date of its POM in the repository.
+     * This is the date when the release was staged, before the vote started.
      *
-     * @return a {@link java.lang.String} object
+     * @return the release date, or <code>null</code> if it is not known (e.g. for artifacts not published to
+     *         Maven Central)
      */
-    public String getReleaseDateFromMetadata() {
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyyMMddkkmmss");
-        TemporalAccessor ta = dateFormatter.parse(metadata.getVersioning().getLastUpdated());
+    public LocalDate getReleaseDate() {
+        return releaseDate;
+    }
 
-        // inverted for index page check
-        return DateTimeFormatter.ISO_LOCAL_DATE.format(ta);
+    /**
+     * Release date of the checked version as ISO date (<code>yyyy-MM-dd</code>).
+     *
+     * @return the formatted release date, or an empty string if it is not known
+     * @see #getReleaseDate()
+     */
+    public String getReleaseDateText() {
+        return (releaseDate == null) ? "" : releaseDate.toString();
     }
 
     /**

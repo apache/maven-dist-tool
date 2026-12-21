@@ -207,7 +207,7 @@ public class DistCheckSiteReport extends AbstractDistCheckReport {
             sink.tableCell_();
 
             sink.tableCell();
-            sink.rawText(cli.getReleaseDateFromMetadata());
+            sink.rawText(cli.getReleaseDateText());
             sink.tableCell_();
             sink.tableCell();
             if (csr.getStatusCode() != HTTP_OK) {
