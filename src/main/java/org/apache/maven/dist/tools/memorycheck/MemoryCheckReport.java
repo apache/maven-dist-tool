@@ -19,45 +19,53 @@
 package org.apache.maven.dist.tools.memorycheck;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import org.apache.maven.dist.tools.AbstractDistCheckReport;
 import org.apache.maven.dist.tools.ConfigurationLineInfo;
+import org.apache.maven.dist.tools.jobs.GitHubApi;
 import org.apache.maven.doxia.sink.Sink;
 import org.apache.maven.doxia.sink.SinkEventAttributes;
 import org.apache.maven.doxia.sink.impl.SinkEventAttributeSet;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.reporting.MavenReportException;
-import org.kohsuke.github.GHWorkflowJob;
-import org.kohsuke.github.GHWorkflowRun;
-import org.kohsuke.github.GitHub;
 
 /**
- * Generate from now a single page with an history of build status from
- * <a href="https://github.com/quick-perf/maven-test-bench">Maven Test Bench</a> project, which runs a daily
- * memory check based on running `mvn validate` on a third party project using Github Action platform.
+ * Generate a single page with the latest results of the
+ * <a href="https://github.com/Bukama/maven-test-bench">Maven Test Bench</a>, which measures daily how much heap
+ * several Maven versions allocate when running `mvn validate` on a third party project.
  *
  * @author Patrice Cavezzan
  */
 @Mojo(name = "memory-check", requiresProject = false)
 public class MemoryCheckReport extends AbstractDistCheckReport {
 
-    private static final String GITHUB_REPOSITORY = "quick-perf/maven-test-bench";
+    private static final String GITHUB_REPOSITORY = "Bukama/maven-test-bench";
     /** Constant <code>GITHUB_REPOSITORY_URL="<a href="https://github.com/">...</a> + GITHUB_REPOSITORY"</code> */
     public static final String GITHUB_REPOSITORY_URL = "https://github.com/" + GITHUB_REPOSITORY;
-    /** Constant <code>MEMORY_CHECK_GITHUB_ACTION_WORKFLOW_NAME="Daily Memory Check"</code> */
-    public static final String MEMORY_CHECK_GITHUB_ACTION_WORKFLOW_NAME = "Daily Memory Check";
 
-    private static final int BUILD_HISTORY_SIZE = 10;
-    private static final int GITHUB_ACTION_JOB_PAGE_SIZE = 10;
+    private static final String WORKFLOW = "memorycheck.yml";
+
+    private static final String LIMITS_URL = GITHUB_REPOSITORY_URL
+            + "/blob/master/maven-perf/src/test/java/org/quickperf/maven/bench/MvnValidateMaxAllocation.java";
+
+    private static final int HISTORY_SIZE = 10;
+
+    private static final Duration MAX_AGE = Duration.ofDays(3);
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneId.of("UTC"));
 
     /**
      * Memory Check Report constructor.
@@ -67,68 +75,191 @@ public class MemoryCheckReport extends AbstractDistCheckReport {
     /** {@inheritDoc} */
     @Override
     protected void executeReport(Locale locale) throws MavenReportException {
-        final Sink sink = getSink();
-
-        sink.head();
-        generateTitle(sink);
-        sink.head_();
-
-        sink.body();
-        generateMavenTestBenchIntroduction(sink);
-        sink.paragraph();
-        generateMavenTestBenchBuildStatusResult(sink);
-        sink.paragraph_();
-        sink.body_();
+        try {
+            List<RunResult> runs = fetchRuns(resource -> GitHubApi.read(GITHUB_REPOSITORY, resource));
+            generateReport(getSink(), runs, Instant.now());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MavenReportException("Interrupted while reading the results of the memory check", e);
+        }
     }
 
-    private void generateTitle(Sink sink) {
+    /** Reads a resource of the GitHub repository. */
+    @FunctionalInterface
+    interface ResourceReader {
+        JsonNode read(String resource) throws IOException, InterruptedException;
+    }
+
+    /**
+     * Fetch the latest runs. If a request fails, e.g. because the rate limit of GitHub is reached, only the runs read
+     * completely until then are returned.
+     *
+     * @param reader reads the resources
+     * @return the results starting with the latest one, or {@code null} if none could be read
+     * @throws InterruptedException if a request is interrupted
+     */
+    List<RunResult> fetchRuns(ResourceReader reader) throws InterruptedException {
+        List<RunResult> results = new ArrayList<>();
+        try {
+            JsonNode runs = reader.read(
+                    "actions/workflows/" + WORKFLOW + "/runs?branch=master&status=completed&per_page=" + HISTORY_SIZE);
+            for (JsonNode run : runs.path("workflow_runs")) {
+                results.add(fetchRun(reader, run));
+            }
+        } catch (IOException e) {
+            getLog().warn("Only " + results.size() + " results of the memory check could be read: " + e.getMessage());
+            return results.isEmpty() ? null : results;
+        }
+        return results;
+    }
+
+    private RunResult fetchRun(ResourceReader reader, JsonNode run) throws IOException, InterruptedException {
+        List<JobResult> jobResults = new ArrayList<>();
+        for (JsonNode job :
+                reader.read("actions/runs/" + run.path("id").asText() + "/jobs").path("jobs")) {
+            jobResults.add(JobResult.of(job, fetchAnnotations(reader, job)));
+        }
+        return new RunResult(
+                Instant.parse(run.path("run_started_at").asText()),
+                run.path("html_url").asText(),
+                jobResults);
+    }
+
+    /** The jobs publish the measured allocation as annotation. Without it the status can still be displayed. */
+    private JsonNode fetchAnnotations(ResourceReader reader, JsonNode job) throws IOException, InterruptedException {
+        try {
+            return reader.read("check-runs/" + job.path("id").asText() + "/annotations");
+        } catch (GitHubApi.RateLimitException e) {
+            throw e;
+        } catch (IOException e) {
+            getLog().warn("Failed to read the allocation of " + job.path("name").asText() + ": " + e.getMessage());
+            return MissingNode.getInstance();
+        }
+    }
+
+    /**
+     * Generate the report.
+     *
+     * @param sink the sink to write to
+     * @param runs the results starting with the latest one, or {@code null} if they could not be read
+     * @param now the current time
+     */
+    static void generateReport(Sink sink, List<RunResult> runs, Instant now) {
+        sink.head();
         sink.title();
         sink.text("Memory Check");
         sink.title_();
-    }
+        sink.head_();
 
-    private void generateMavenTestBenchIntroduction(Sink sink) {
-        final SinkEventAttributes mavenQuickPerfLinkAttributes = new SinkEventAttributeSet();
-        mavenQuickPerfLinkAttributes.addAttribute(SinkEventAttributes.TITLE, "Memory Check");
-        // open in new tab to avoid being blocked by iframe
-        mavenQuickPerfLinkAttributes.addAttribute(SinkEventAttributes.TARGET, "_blank");
-        sink.link(GITHUB_REPOSITORY_URL, mavenQuickPerfLinkAttributes);
-        sink.text("Memory Check");
-        sink.link_();
-        sink.text("is running ");
-        sink.rawText("mvn validate");
-        sink.text(" on a massive multi module project, and we make sure that memory allocation stay ");
-        final SinkEventAttributes sampleLinkAttributes = new SinkEventAttributeSet();
-        sampleLinkAttributes.addAttribute(SinkEventAttributes.TITLE, "Threashold set");
-        // open in new tab to avoid being blocked by iframe
-        sampleLinkAttributes.addAttribute(SinkEventAttributes.TARGET, "_blank");
-        sink.link(
-                GITHUB_REPOSITORY_URL + "/blob/master/maven-perf/src/test/java/org/quickperf/"
-                        + "maven/bench/head/MvnValidateMaxAllocation.java#L52",
-                sampleLinkAttributes);
-        sink.text("under a certain threshold.");
-        sink.link_();
-    }
-
-    private void generateMavenTestBenchBuildStatusResult(Sink sink) {
-        sink.lineBreak();
-        sink.text("Current build status: ");
-        List<GHWorkflowJob> status = getLatestBuildStatus();
-        sink.list();
-        status.forEach(s -> {
-            sink.listItem();
-            sink.link(s.getHtmlUrl().toString());
-            sink.text(
-                    DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneId.of("UTC")).format(s.getStartedAt()));
-            if (s.getConclusion() == GHWorkflowRun.Conclusion.SUCCESS) {
-                iconSuccess(sink);
-            } else {
-                iconError(sink);
+        sink.body();
+        generateIntroduction(sink);
+        if (runs == null) {
+            generateWarning(sink, "The results could not be read from GitHub, see the log of the build for details.");
+        } else if (runs.isEmpty()) {
+            generateWarning(sink, "There are no results.");
+        } else {
+            Instant latest = runs.getFirst().startedAt();
+            if (latest.isBefore(now.minus(MAX_AGE))) {
+                generateWarning(
+                        sink,
+                        "The results are outdated: the check should run daily, but the latest run is from "
+                                + DATE_FORMAT.format(latest) + ".");
             }
-            sink.link_();
-            sink.listItem_();
-        });
+            generateTable(sink, runs);
+        }
+        sink.body_();
+    }
+
+    private static void generateIntroduction(Sink sink) {
+        sink.paragraph();
+        sink.text("The ");
+        link(sink, GITHUB_REPOSITORY_URL, "Maven Test Bench");
+        sink.text(" runs ");
+        sink.rawText("<code>mvn validate</code>");
+        sink.text(" daily on Apache Camel, a project with several hundred modules, and checks that the heap "
+                + "allocated by the main thread stays below ");
+        link(sink, LIMITS_URL, "a defined limit");
+        sink.text(". This is the sum of all allocations, not the heap in use at one time.");
+        sink.paragraph_();
+
+        sink.list();
+        generateLegend(sink, AbstractDistCheckReport::iconSuccess, "the allocation is below the limit");
+        generateLegend(sink, AbstractDistCheckReport::iconError, "the allocation exceeds the limit");
+        generateLegend(sink, AbstractDistCheckReport::iconWarning, "failed without a measured allocation");
         sink.list_();
+    }
+
+    private static void generateLegend(Sink sink, Consumer<Sink> icon, String text) {
+        sink.listItem();
+        icon.accept(sink);
+        sink.text(" " + text);
+        sink.listItem_();
+    }
+
+    private static void generateWarning(Sink sink, String text) {
+        sink.paragraph();
+        iconWarning(sink);
+        sink.text(" " + text);
+        sink.paragraph_();
+    }
+
+    private static void generateTable(Sink sink, List<RunResult> runs) {
+        Collection<String> names = runs.stream()
+                .flatMap(run -> run.jobs().stream())
+                .map(JobResult::name)
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        sink.table();
+        sink.tableRows(null, true);
+        sink.tableRow();
+        generateHeaderCell(sink, "Date");
+        names.forEach(name -> generateHeaderCell(sink, name));
+        sink.tableRow_();
+        for (RunResult run : runs) {
+            sink.tableRow();
+            sink.tableCell();
+            link(sink, run.url(), DATE_FORMAT.format(run.startedAt()));
+            sink.tableCell_();
+            for (String name : names) {
+                sink.tableCell();
+                generateJob(sink, run.getJob(name));
+                sink.tableCell_();
+            }
+            sink.tableRow_();
+        }
+        sink.tableRows_();
+        sink.table_();
+    }
+
+    private static void generateHeaderCell(Sink sink, String text) {
+        sink.tableHeaderCell();
+        sink.text(text);
+        sink.tableHeaderCell_();
+    }
+
+    private static void generateJob(Sink sink, JobResult job) {
+        if (job == null) {
+            sink.text("-");
+            return;
+        }
+        if (job.isSuccess()) {
+            iconSuccess(sink);
+        } else if (job.isLimitExceeded()) {
+            iconError(sink);
+        } else {
+            iconWarning(sink);
+        }
+        sink.text(" ");
+        link(sink, job.url(), job.allocation() == null ? job.conclusion() : job.allocation());
+    }
+
+    private static void link(Sink sink, String url, String text) {
+        SinkEventAttributes attributes = new SinkEventAttributeSet();
+        // open in new tab to avoid being blocked by iframe
+        attributes.addAttribute(SinkEventAttributes.TARGET, "_blank");
+        sink.link(url, attributes);
+        sink.text(text);
+        sink.link_();
     }
 
     /** {@inheritDoc} */
@@ -162,34 +293,6 @@ public class MemoryCheckReport extends AbstractDistCheckReport {
     /** {@inheritDoc} */
     @Override
     public String getDescription(Locale locale) {
-        return "Display daily memory result from a QuickPerf sub project on github";
-    }
-
-    private List<GHWorkflowJob> getLatestBuildStatus() {
-        try {
-            // FIXME we should use some GH token, see https://github.com/apache/maven-dist-tool/issues/287
-            return StreamSupport.stream(
-                            GitHub.connectAnonymously()
-                                    .getRepository(GITHUB_REPOSITORY)
-                                    .queryWorkflowRuns()
-                                    .list()
-                                    .withPageSize(GITHUB_ACTION_JOB_PAGE_SIZE)
-                                    .spliterator(),
-                            false)
-                    .limit(BUILD_HISTORY_SIZE)
-                    .filter(ghWorkflowRun -> ghWorkflowRun.getName().equals(MEMORY_CHECK_GITHUB_ACTION_WORKFLOW_NAME))
-                    .flatMap(ghWorkflowRun -> {
-                        try {
-                            return Arrays.stream(ghWorkflowRun.listJobs().toArray());
-                        } catch (IOException e) {
-                            getLog().warn(e);
-                            return Stream.empty();
-                        }
-                    })
-                    .collect(Collectors.toList());
-        } catch (IOException e) {
-            getLog().warn(e);
-            return new ArrayList<>();
-        }
+        return "Display how much heap several Maven versions allocate, measured daily by the Maven Test Bench";
     }
 }

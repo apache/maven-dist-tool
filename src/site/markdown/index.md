@@ -49,7 +49,7 @@ in other context, it would require more configurations.
 
 ## Maven Core Performance Checks 
 
-* [Memory Check][11] report, displaying daily memory check result. 
+* [Memory Check][11] report, displaying the heap allocation of `mvn validate` measured daily for several Maven versions (based on their branches).
 
 _Powered by [QuickPerf](https://github.com/quick-perf/)_
 
