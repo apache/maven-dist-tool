@@ -103,6 +103,18 @@ class MemoryCheckReportTest {
                 .doesNotContain("outdated");
     }
 
+    @Test
+    void sortsColumnsByVersion() {
+        String html = render(
+                runs(
+                        job("Maven 4.2.x (master)", "success"),
+                        job("Maven 3.10.x", "success"),
+                        job("Maven 4.0.x", "success"),
+                        job("Maven 3.9.x", "success")),
+                STARTED_AT);
+        assertThat(html).containsSubsequence("Maven 3.9.x", "Maven 3.10.x", "Maven 4.0.x", "Maven 4.2.x (master)");
+    }
+
     /** Two runs with one job each: 1 request for the list and 2 for each run. */
     private static List<RunResult> fetch(int failingRequest, IOException failure) throws InterruptedException {
         AtomicInteger requests = new AtomicInteger();

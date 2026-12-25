@@ -25,6 +25,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
@@ -33,6 +34,7 @@ import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.dist.tools.AbstractDistCheckReport;
 import org.apache.maven.dist.tools.ConfigurationLineInfo;
 import org.apache.maven.dist.tools.jobs.GitHubApi;
@@ -66,6 +68,10 @@ public class MemoryCheckReport extends AbstractDistCheckReport {
     private static final Duration MAX_AGE = Duration.ofDays(3);
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneId.of("UTC"));
+
+    /** Sorts by version, as 3.9.x would be displayed after 3.10.x in alphabetical order. */
+    private static final Comparator<String> BY_VERSION =
+            Comparator.comparing(ComparableVersion::new).thenComparing(Comparator.naturalOrder());
 
     /**
      * Memory Check Report constructor.
@@ -207,7 +213,7 @@ public class MemoryCheckReport extends AbstractDistCheckReport {
         Collection<String> names = runs.stream()
                 .flatMap(run -> run.jobs().stream())
                 .map(JobResult::name)
-                .collect(Collectors.toCollection(TreeSet::new));
+                .collect(Collectors.toCollection(() -> new TreeSet<>(BY_VERSION)));
 
         sink.table();
         sink.tableRows(null, true);
