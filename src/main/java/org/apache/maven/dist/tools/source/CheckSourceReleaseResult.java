@@ -18,6 +18,7 @@
  */
 package org.apache.maven.dist.tools.source;
 
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.maven.dist.tools.AbstractCheckResult;
@@ -28,7 +29,8 @@ class CheckSourceReleaseResult extends AbstractCheckResult {
     List<String> central;
     List<String> dist;
     List<String> svnDist;
-    List<String> distOlder;
+    List<String> distOlder = Collections.emptyList();
+    String distOlderFailure;
 
     CheckSourceReleaseResult(ConfigurationLineInfo r, String version) {
         super(r, version);
@@ -48,5 +50,9 @@ class CheckSourceReleaseResult extends AbstractCheckResult {
 
     void setDistOlderSourceRelease(List<String> checkRepos) {
         distOlder = checkRepos;
+    }
+
+    void setDistOlderFailure(String failure) {
+        distOlderFailure = failure;
     }
 }
