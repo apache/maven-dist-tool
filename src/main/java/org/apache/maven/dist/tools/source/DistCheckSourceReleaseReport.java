@@ -194,11 +194,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
 
         // DATE column
         sink.tableCell();
-        if (cli.isNoCentral()) {
-            sink.rawText(" ");
-        } else {
-            sink.rawText(cli.getReleaseDateText());
-        }
+        sink.rawText(cli.getReleaseDateText());
         sink.tableCell_();
 
         // dist column

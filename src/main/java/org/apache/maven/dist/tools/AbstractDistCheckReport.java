@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -51,6 +52,7 @@ import org.apache.maven.artifact.repository.metadata.io.xpp3.MetadataXpp3Reader;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
+import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.doxia.sink.Sink;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.reporting.AbstractMavenReport;
@@ -66,6 +68,11 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
     private static final String CONF = "dist-tool.conf";
 
     private static final String EOL = System.getProperty("line.separator");
+
+    /** Version of an artifact without a matching release. */
+    static final String NO_VERSION = "NA";
+
+    private ReleaseCatalog releaseCatalog;
 
     /**
      * Abstract Dist Check Report.
@@ -273,22 +280,56 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
     }
 
     /**
-     * get current version when a release is not published to Maven Central, then has no standard
-     * way to get maven-metadata.xml
+     * Get the current version of an artifact which is not published to Maven Central, and therefore has no
+     * maven-metadata.xml, from the release catalog.
      */
-    private String getVersionNoCentral(ConfigurationLineInfo aLine) {
-        if ("mvnd".equals(aLine.getArtifactId())) {
-            // short term: hard code
-            // checking from https://github.com/apache/maven-site/blob/master/pom.xml#L64
-            // TODO get from https://release-catalog.apache.org/project_releases.json
-            // see https://github.com/apache/maven-dist-tool/issues/284
-            if (aLine.getVersionRange().containsVersion(new DefaultArtifactVersion("1.0"))) {
-                return "1.0.6";
-            } else {
-                return "2.0.0-rc-3";
+    private String getVersionNoCentral(ConfigurationLineInfo aLine) throws MavenReportException {
+        if (releaseCatalog == null) {
+            // the file is large: download it only once and only if it is needed
+            try {
+                releaseCatalog = ReleaseCatalog.read();
+            } catch (IOException e) {
+                throw new MavenReportException("error while reading " + ReleaseCatalog.URL, e);
             }
         }
-        return "?";
+        Map<String, LocalDate> releases = releaseCatalog.getReleases(aLine.getGitRepositoryId());
+        String version = selectVersion(
+                aLine, releases.keySet(), ReleaseCatalog.getLatestVersion(releases.keySet()), ReleaseCatalog.URL);
+        aLine.setReleaseDate(releases.get(version));
+        return version;
+    }
+
+    /**
+     * Select the version to check: the latest one, restricted to the version range if there is one.
+     *
+     * @param aLine the artifact, the selected version is set as forced version if there is a version range
+     * @param versions the available versions in any order
+     * @param latest the latest version, used if there is no version range
+     * @param url where the versions were read from
+     * @return the version, or <code>NA</code> if there is no matching one
+     */
+    String selectVersion(ConfigurationLineInfo aLine, Collection<String> versions, String latest, String url) {
+        VersionRange range = aLine.getVersionRange();
+        if (range == null) {
+            return latest;
+        }
+
+        String version;
+        if (range.hasRestrictions()) {
+            List<ArtifactVersion> artifactVersions = new ArrayList<>();
+            for (String availableVersion : versions) {
+                artifactVersions.add(new DefaultArtifactVersion(availableVersion));
+            }
+            ArtifactVersion match = range.matchVersion(artifactVersions);
+            if (match == null) {
+                getLog().error("no version matches " + range + " from " + url + " = " + versions);
+            }
+            version = (match == null) ? NO_VERSION : match.toString();
+        } else {
+            version = range.getRecommendedVersion().toString();
+        }
+        aLine.setForceVersion(version);
+        return version;
     }
 
     private String getVersion(ConfigurationLineInfo aLine) throws MavenReportException {
@@ -301,26 +342,11 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
             MetadataXpp3Reader metadataReader = new MetadataXpp3Reader();
             Metadata metadata = metadataReader.read(input);
 
-            String version;
-            if (aLine.getVersionRange() != null) {
-                if (aLine.getVersionRange().hasRestrictions()) {
-                    List<ArtifactVersion> artifactVersions = new ArrayList<>();
-                    for (String versioningVersion : metadata.getVersioning().getVersions()) {
-                        artifactVersions.add(new DefaultArtifactVersion(versioningVersion));
-                    }
-                    ArtifactVersion match = aLine.getVersionRange().matchVersion(artifactVersions);
-                    if (match == null) {
-                        getLog().error("no version matches " + aLine.getVersionRange() + " from " + metadataUrl + " = "
-                                + metadata.getVersioning().getVersions());
-                    }
-                    version = (match == null) ? "NA" : match.toString();
-                } else {
-                    version = aLine.getVersionRange().getRecommendedVersion().toString();
-                }
-                aLine.setForceVersion(version);
-            } else {
-                version = metadata.getVersioning().getLatest();
-            }
+            String version = selectVersion(
+                    aLine,
+                    metadata.getVersioning().getVersions(),
+                    metadata.getVersioning().getLatest(),
+                    metadataUrl);
 
             if (getLog().isDebugEnabled()) {
                 getLog().debug("  available versions in repository " + repoBaseUrl);
@@ -345,7 +371,7 @@ public abstract class AbstractDistCheckReport extends AbstractMavenReport {
                 }
             }
 
-            if (!"NA".equals(version)) {
+            if (!NO_VERSION.equals(version)) {
                 aLine.setReleaseDate(readReleaseDate(aLine.getVersionnedPomFileURL(repoBaseUrl, version)));
             }
 
