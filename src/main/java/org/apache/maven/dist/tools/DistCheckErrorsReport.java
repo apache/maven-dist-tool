@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 
 import org.apache.maven.dist.tools.index.DistCheckIndexPageReport;
 import org.apache.maven.dist.tools.pgp.CheckPgpKeysReport;
+import org.apache.maven.dist.tools.site.DistCheckSiteArchivesReport;
 import org.apache.maven.dist.tools.site.DistCheckSiteReport;
 import org.apache.maven.dist.tools.source.DistCheckSourceReleaseReport;
 import org.apache.maven.doxia.sink.Sink;
@@ -46,6 +47,7 @@ public class DistCheckErrorsReport extends AbstractDistCheckReport {
     public static final String[] FAILURES_FILENAMES = {
         DistCheckSourceReleaseReport.FAILURES_FILENAME,
         DistCheckSiteReport.FAILURES_FILENAME,
+        DistCheckSiteArchivesReport.FAILURES_FILENAME,
         DistCheckIndexPageReport.FAILURES_FILENAME,
         CheckPgpKeysReport.FAILURES_FILENAME
     };
