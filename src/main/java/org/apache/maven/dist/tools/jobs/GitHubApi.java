@@ -35,7 +35,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * Minimal client for the GitHub REST API of the Apache repositories.
+ * Minimal client for the GitHub REST API, mainly for the Apache repositories.
  */
 public final class GitHubApi {
     /**
@@ -43,7 +43,9 @@ public final class GitHubApi {
      */
     public static final String TOKEN_ENV = "GITHUB_DISTTOOL_TOKEN";
 
-    private static final String REPOS_URL = "https://api.github.com/repos/apache/";
+    private static final String REPOS_URL = "https://api.github.com/repos/";
+
+    private static final String APACHE_OWNER = "apache/";
 
     private static final Pattern NEXT_PAGE_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
@@ -77,22 +79,10 @@ public final class GitHubApi {
         if (!hasToken()) {
             throw new IOException(TOKEN_ENV + " is not set");
         }
-        String token = System.getenv(TOKEN_ENV).trim();
-
         List<JsonNode> elements = new ArrayList<>();
-        String url = REPOS_URL + repository + "/" + resource + "&per_page=100";
+        String url = REPOS_URL + APACHE_OWNER + repository + "/" + resource + "&per_page=100";
         while (url != null) {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .header("Accept", "application/vnd.github+json")
-                    .header("Authorization", "Bearer " + token)
-                    .header("X-GitHub-Api-Version", "2022-11-28")
-                    .timeout(Duration.ofSeconds(60))
-                    .GET()
-                    .build();
-            HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("HTTP " + response.statusCode() + " for " + url);
-            }
+            HttpResponse<String> response = send(url);
             OBJECT_MAPPER.readTree(response.body()).forEach(elements::add);
 
             url = response.headers()
@@ -103,5 +93,67 @@ public final class GitHubApi {
                     .orElse(null);
         }
         return elements;
+    }
+
+    /**
+     * Thrown if no more requests are possible until GitHub resets the limit.
+     */
+    public static class RateLimitException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Create the exception.
+         *
+         * @param message the message
+         */
+        public RateLimitException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Read a single resource. The token is used if it is set, otherwise the resource is read anonymously. Then only
+     * a few requests are possible, see {@link #hasToken()}.
+     *
+     * @param repository the owner and the name of the repository, e.g. {@code apache/maven}
+     * @param resource the resource below the repository, e.g. {@code actions/runs?per_page=10}
+     * @return the resource
+     * @throws RateLimitException if the limit of requests is reached
+     * @throws IOException if the resource can't be read
+     * @throws InterruptedException if the request is interrupted
+     */
+    public static JsonNode read(String repository, String resource) throws IOException, InterruptedException {
+        return OBJECT_MAPPER.readTree(
+                send(REPOS_URL + repository + "/" + resource).body());
+    }
+
+    private static boolean isRateLimitReached(HttpResponse<?> response) {
+        // see https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+        return response.statusCode() == 429
+                || response.statusCode() == HttpURLConnection.HTTP_FORBIDDEN
+                        && (response.headers().firstValue("retry-after").isPresent()
+                                || response.headers()
+                                        .firstValue("x-ratelimit-remaining")
+                                        .filter("0"::equals)
+                                        .isPresent());
+    }
+
+    private static HttpResponse<String> send(String url) throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .timeout(Duration.ofSeconds(60))
+                .GET();
+        if (hasToken()) {
+            request.header("Authorization", "Bearer " + System.getenv(TOKEN_ENV).trim());
+        }
+        HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        if (isRateLimitReached(response)) {
+            throw new RateLimitException("GitHub API rate limit reached for " + url);
+        }
+        if (response.statusCode() != HttpURLConnection.HTTP_OK) {
+            throw new IOException("HTTP " + response.statusCode() + " for " + url);
+        }
+        return response;
     }
 }
