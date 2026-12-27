@@ -103,12 +103,6 @@ public class CheckTeamListReport extends AbstractMavenReport {
             sink.paragraph_();
 
             renderMembers(
-                    "PMC members missing in the POM",
-                    "Every member of the LDAP group maven-pmc must be listed as PMC member in the POM.",
-                    IconsUtils::error,
-                    POM_ROLE,
-                    comparison.missingPmcMembers());
-            renderMembers(
                     "POM entries without LDAP group membership",
                     "Every PMC member or committer in the POM must be a member of the corresponding LDAP group. "
                             + "Former team members have the role Emeritus.",
@@ -123,11 +117,12 @@ public class CheckTeamListReport extends AbstractMavenReport {
                     POM_ROLE,
                     comparison.emeritusInLdap());
             renderMembers(
-                    "Committers missing in the POM",
-                    "This is not a problem: being listed in the POM is optional for committers.",
+                    "LDAP group members missing in the POM",
+                    "This is not a problem: being listed in the POM is optional for PMC members and committers. "
+                            + "PMC members who are listed in the POM with another role are also shown here.",
                     IconsUtils::success,
                     POM_ROLE,
-                    comparison.missingCommitters());
+                    comparison.missingInPom());
             renderMembers(
                     "LDAP group members missing in the GitHub accounts",
                     "Every member of the LDAP groups must have an entry in " + GITHUB_ACCOUNTS_FILE

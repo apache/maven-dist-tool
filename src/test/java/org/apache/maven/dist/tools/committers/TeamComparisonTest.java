@@ -34,15 +34,11 @@ class TeamComparisonTest {
 
     private static final Committer COMMITTER = new Committer("id", List.of("LDAP name"), false, null);
 
-    private static final TeamComparison NO_DIFFERENCE = pomDifferences(List.of(), List.of(), List.of(), List.of());
+    private static final TeamComparison NO_DIFFERENCE = pomDifferences(List.of(), List.of(), List.of());
 
     private static TeamComparison pomDifferences(
-            List<Member> missingPmcMembers,
-            List<Member> missingCommitters,
-            List<Member> notInLdap,
-            List<Member> emeritusInLdap) {
-        return new TeamComparison(
-                missingPmcMembers, missingCommitters, notInLdap, emeritusInLdap, List.of(), List.of());
+            List<Member> missingInPom, List<Member> notInLdap, List<Member> emeritusInLdap) {
+        return new TeamComparison(missingInPom, notInLdap, emeritusInLdap, List.of(), List.of());
     }
 
     private static TeamComparison compare(Committer committer, String pomRole) {
@@ -71,21 +67,17 @@ class TeamComparisonTest {
     @Test
     void pmcMemberMissingInPom() {
         assertThat(compare(PMC, null))
-                .isEqualTo(pomDifferences(
-                        List.of(new Member("id", "LDAP name", "maven-pmc", "-")), List.of(), List.of(), List.of()));
+                .isEqualTo(
+                        pomDifferences(List.of(new Member("id", "LDAP name", "maven-pmc", "-")), List.of(), List.of()));
         assertThat(compare(PMC, "Committer"))
                 .isEqualTo(pomDifferences(
-                        List.of(new Member("id", "POM name", "maven-pmc", "Committer")),
-                        List.of(),
-                        List.of(),
-                        List.of()));
+                        List.of(new Member("id", "POM name", "maven-pmc", "Committer")), List.of(), List.of()));
     }
 
     @Test
     void committerMissingInPom() {
         assertThat(compare(COMMITTER, null))
-                .isEqualTo(pomDifferences(
-                        List.of(), List.of(new Member("id", "LDAP name", "maven", "-")), List.of(), List.of()));
+                .isEqualTo(pomDifferences(List.of(new Member("id", "LDAP name", "maven", "-")), List.of(), List.of()));
     }
 
     @Test
@@ -96,14 +88,14 @@ class TeamComparisonTest {
                 .containsExactly(new Member("id", "POM name", "-", "PMC Member"));
         assertThat(compare(COMMITTER, "PMC Member"))
                 .isEqualTo(pomDifferences(
-                        List.of(), List.of(), List.of(new Member("id", "POM name", "maven", "PMC Member")), List.of()));
+                        List.of(), List.of(new Member("id", "POM name", "maven", "PMC Member")), List.of()));
     }
 
     @Test
     void emeritusStillInLdap() {
         assertThat(compare(COMMITTER, "Emeritus"))
                 .isEqualTo(pomDifferences(
-                        List.of(), List.of(), List.of(), List.of(new Member("id", "POM name", "maven", "Emeritus"))));
+                        List.of(), List.of(), List.of(new Member("id", "POM name", "maven", "Emeritus"))));
     }
 
     @Test

@@ -33,16 +33,14 @@ import org.apache.maven.model.Developer;
  * Compare the members of the Apache LDAP groups with the team list of the Maven parent POM and the known GitHub
  * accounts.
  *
- * @param missingPmcMembers PMC members by LDAP, which are not listed as such in the POM
- * @param missingCommitters committers by LDAP, which are not listed in the POM
+ * @param missingInPom members of a LDAP group, which are not listed in the POM, or PMC members not listed as such
  * @param notInLdap persons listed as PMC member or committer in the POM, but not member of the LDAP group
  * @param emeritusInLdap persons listed as emeritus in the POM, but still member of a LDAP group
  * @param missingGithubAccounts members of a LDAP group without an entry in the list of GitHub accounts
  * @param githubAccountsNotInLdap entries in the list of GitHub accounts, which are not member of a LDAP group
  */
 record TeamComparison(
-        List<Member> missingPmcMembers,
-        List<Member> missingCommitters,
+        List<Member> missingInPom,
         List<Member> notInLdap,
         List<Member> emeritusInLdap,
         List<Member> missingGithubAccounts,
@@ -68,21 +66,14 @@ record TeamComparison(
                 pomMembers.stream().collect(Collectors.toMap(Developer::getId, Function.identity(), (a, b) -> a));
 
         TeamComparison result = new TeamComparison(
-                new ArrayList<>(),
-                new ArrayList<>(),
-                new ArrayList<>(),
-                new ArrayList<>(),
-                new ArrayList<>(),
-                new ArrayList<>());
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
 
         for (Committer committer : ldap.values()) {
             Developer developer = pom.get(committer.id());
             if (developer != null && isEmeritus(developer)) {
                 result.emeritusInLdap.add(member(committer, developer));
-            } else if (committer.pmc() && (developer == null || !isPmc(developer))) {
-                result.missingPmcMembers.add(member(committer, developer));
-            } else if (developer == null) {
-                result.missingCommitters.add(member(committer, null));
+            } else if (developer == null || committer.pmc() && !isPmc(developer)) {
+                result.missingInPom.add(member(committer, developer));
             }
             if (!githubAccounts.containsKey(committer.id())) {
                 result.missingGithubAccounts.add(
@@ -105,8 +96,7 @@ record TeamComparison(
         });
 
         Comparator<Member> byId = Comparator.comparing(Member::id);
-        result.missingPmcMembers.sort(byId);
-        result.missingCommitters.sort(byId);
+        result.missingInPom.sort(byId);
         result.notInLdap.sort(byId);
         result.emeritusInLdap.sort(byId);
         result.missingGithubAccounts.sort(byId);
