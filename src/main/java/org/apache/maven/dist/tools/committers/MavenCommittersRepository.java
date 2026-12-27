@@ -77,6 +77,8 @@ public class MavenCommittersRepository {
 
     private final Map<String, Committer> committers = new TreeMap<>();
 
+    private final Map<String, String> githubAccounts = new TreeMap<>();
+
     private final String asfProjectUrl;
 
     MavenCommittersRepository() {
@@ -96,9 +98,19 @@ public class MavenCommittersRepository {
         return committers.values();
     }
 
+    /**
+     * All entries of {@code committers-githubaccounts.properties}, also of persons who are not a committer.
+     *
+     * @return the GitHub accounts by Apache id, blank if the account is unknown
+     */
+    public Map<String, String> getGithubAccounts() {
+        return githubAccounts;
+    }
+
     private void loadData() throws IOException {
 
-        Properties githubAccounts = loadProperties("/committers-githubaccounts.properties");
+        Properties accounts = loadProperties("/committers-githubaccounts.properties");
+        accounts.stringPropertyNames().forEach(id -> githubAccounts.put(id, accounts.getProperty(id)));
 
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest request = HttpRequest.newBuilder()
@@ -110,7 +122,7 @@ public class MavenCommittersRepository {
 
             LOG.info("Loading Maven groups");
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            loadMavenGroup(response.body(), githubAccounts);
+            loadMavenGroup(response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -156,7 +168,7 @@ public class MavenCommittersRepository {
         }
     }
 
-    private void loadMavenGroup(InputStream input, Properties githubAccounts) throws IOException {
+    private void loadMavenGroup(InputStream input) throws IOException {
 
         List<String> ids = new ArrayList<>();
         List<String> pmcs = new ArrayList<>();
@@ -177,7 +189,7 @@ public class MavenCommittersRepository {
         }
 
         for (String id : ids) {
-            String githubAccount = githubAccounts.getProperty(id);
+            String githubAccount = githubAccounts.get(id);
             if (githubAccount != null && githubAccount.isBlank()) {
                 githubAccount = null;
             }
