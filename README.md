@@ -111,3 +111,4 @@ export GITHUB_DISTTOOL_TOKEN=your-github-token
 [license]: https://www.apache.org/licenses/LICENSE-2.0
 [build]: https://ci-maven.apache.org/job/Maven/job/maven-box/job/maven-dist-tool/job/master
 
+See [AGENTS.md](AGENTS.md) for project-specific regression checks.
