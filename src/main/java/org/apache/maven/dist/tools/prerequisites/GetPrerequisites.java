@@ -85,6 +85,7 @@ public class GetPrerequisites {
         // "maven-patch-plugin", retired
         // "maven-pdf-plugin", retired
         "plugin-tools/maven-plugin-plugin",
+        "plugin-tools/maven-plugin-report-plugin",
         "maven-pmd-plugin",
         "maven-project-info-reports-plugin",
         "maven-rar-plugin",
