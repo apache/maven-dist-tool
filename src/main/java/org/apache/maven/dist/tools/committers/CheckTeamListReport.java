@@ -42,7 +42,7 @@ import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
 
 /**
  * Check that the team list of the Maven parent POM and the list of GitHub accounts are consistent with the Apache LDAP
- * groups.
+ * groups (= the official ASF reference).
  */
 @Mojo(name = "check-team-list", requiresProject = false)
 public class CheckTeamListReport extends AbstractMavenReport {
@@ -91,15 +91,40 @@ public class CheckTeamListReport extends AbstractMavenReport {
         protected void renderBody() {
             startSection("Check Team List");
             sink.paragraph();
-            sink.text("This report compares the team list in the ");
+            sink.text("This report compares the team list:");
+            sink.paragraph_();
+            sink.list();
+            sink.listItem();
+            sink.text("in the ");
             link(POM_URL, "Maven parent POM");
-            sink.text(" and the GitHub accounts in ");
+            sink.text(" manually maintained by committers,");
+            sink.listItem_();
+            sink.listItem();
+            sink.text("with the GitHub accounts in ");
             link(GITHUB_ACCOUNTS_URL, GITHUB_ACCOUNTS_FILE);
-            sink.text(" with the members of the Apache LDAP groups ");
+            sink.listItem_();
+            sink.listItem();
+            sink.text("with the ASF reference = the Apache LDAP groups ");
             link(LDAP_GROUP_URL + "maven", "maven");
             sink.text(" (committers) and ");
             link(LDAP_GROUP_URL + "maven-pmc", "maven-pmc");
-            sink.text(" (PMC members).");
+            sink.text(" (PMC members) maintained by.");
+            link("https://www.apache.org/dev/pmc.html", "PMC Chair");
+            sink.text(" using the ");
+            link("https://whimsy.apache.org/roster/committee/", "Whimsy roster");
+            sink.text(" tool.");
+            sink.listItem_();
+            sink.list_();
+            sink.paragraph();
+            sink.text("Maven project maintains its ");
+            link("https://maven.apache.org/project-roles.html", "roles documentation");
+            sink.text(" that extends ");
+            link("https://www.apache.org/foundation/how-it-works/#roles", "ASF roles");
+            sink.text(" common base.");
+            sink.paragraph_();
+            sink.paragraph();
+            sink.text(
+                    "Notice that emeritus is an unstrict notion between Maven and ASF: committer emeritus vs PMC emeritus (vs ASF member emeritus)...");
             sink.paragraph_();
 
             renderMembers(
