@@ -21,12 +21,14 @@ package org.apache.maven.dist.tools.jobs.master;
 import java.time.ZonedDateTime;
 
 /**
- * Represent build result of a Jenkins job for a Git master branch.
+ * Represent build result of a Jenkins job for a maintained Git branch.
  *
  * @author Robert Scholte
  */
 public class Result {
     private String repositoryName;
+
+    private String branch;
 
     private String status;
 
@@ -40,10 +42,12 @@ public class Result {
      * <p>Constructor for Result.</p>
      *
      * @param repositoryName a {@link java.lang.String} object
+     * @param branch the name of the branch, or {@code null} if there is no job for the master/main branch
      * @param buildUrl a {@link java.lang.String} object
      */
-    public Result(String repositoryName, String buildUrl) {
+    public Result(String repositoryName, String branch, String buildUrl) {
         this.repositoryName = repositoryName;
+        this.branch = branch;
         this.buildUrl = buildUrl;
     }
 
@@ -90,6 +94,15 @@ public class Result {
      */
     public String getRepositoryName() {
         return repositoryName;
+    }
+
+    /**
+     * <p>Getter for the field <code>branch</code>.</p>
+     *
+     * @return the name of the branch, or {@code null} if there is no job for the master/main branch
+     */
+    public String getBranch() {
+        return branch;
     }
 
     /**
