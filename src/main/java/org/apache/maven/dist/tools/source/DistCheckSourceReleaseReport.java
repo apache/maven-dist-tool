@@ -93,7 +93,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         return "Verification of source release";
     }
 
-    private final List<CheckSourceReleaseResult> results = new LinkedList<>();
+    final List<CheckSourceReleaseResult> results = new LinkedList<>();
 
     private static class DirectoryStatistics {
         final String directory;
@@ -131,7 +131,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
             if (result.dist == null) {
                 return;
             }
-            if (!result.dist.isEmpty() || !result.distOlder.isEmpty()) {
+            if (!result.dist.isEmpty() || !result.distOlder.isEmpty() || result.distOlderFailure != null) {
                 distError++;
             }
             if (!result.dist.isEmpty()) {
@@ -236,7 +236,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         sink.tableRow_();
     }
 
-    private void reportDistCell(Sink sink, CheckSourceReleaseResult csrr, ConfigurationLineInfo cli) {
+    void reportDistCell(Sink sink, CheckSourceReleaseResult csrr, ConfigurationLineInfo cli) {
         if (csrr.dist != null) {
             String subDirectory = "";
             if (cli.isSrcBin()) {
@@ -315,6 +315,12 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
                 sink.link_();
             }
 
+            if (csrr.distOlderFailure != null) {
+                sink.lineBreak();
+                iconWarning(sink);
+                sink.text(csrr.distOlderFailure);
+            }
+
             StringBuilder cliOlder = new StringBuilder();
             for (String missing : csrr.distOlder) {
                 sink.lineBreak();
@@ -322,7 +328,8 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
                 sink.rawText(missing);
                 cliOlder.append("\nsvn rm ").append(missing);
             }
-            if (!cliOlder.toString().isEmpty() && !svnSyncIssues) {
+            // keep the older version as long as the latest one is incomplete
+            if (!cliOlder.toString().isEmpty() && csrr.dist.isEmpty() && csrr.svnDist.isEmpty()) {
                 sink.lineBreak();
                 SinkEventAttributeSet atts = new SinkEventAttributeSet();
                 sink.unknown("pre", new Object[] {Integer.valueOf(HtmlMarkup.TAG_TYPE_START)}, atts);
@@ -415,8 +422,8 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         sink.listItem_();
         sink.list_();
         sink.paragraph();
-        // TODO replace outdated text, see https://github.com/apache/maven-dist-tool/issues/288
-        sink.text("Older artifacts exploration is Work In Progress...");
+        sink.text("Only the latest version of each configured line should be in the distribution area: "
+                + "older versions are reported as to be removed.");
         sink.paragraph_();
         sink.section1_();
 
@@ -527,7 +534,6 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
      * @return regex
      */
     protected static String getSourceReleasePattern(String artifact) {
-        // TODO not the safest, see https://github.com/apache/maven-dist-tool/issues/288
         return "^" + artifact + "-([0-9].*)-source-release.*$";
     }
 
@@ -535,7 +541,7 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
 
     private Document cachedDocument;
 
-    private Document read(String url) throws IOException {
+    Document read(String url) throws IOException {
         if (url.startsWith(distributionAreaUrl)) {
             // distribution area: cache content, since it is read multiple times
             if (!url.equals(cachedUrl)) {
@@ -556,30 +562,45 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
         }
     }
 
-    private List<String> checkContainsOld(String url, ConfigurationLineInfo cli, String version) throws IOException {
-        Elements links = selectLinks(url);
+    /**
+     * Find what belongs to other versions than the given one, ignoring versions out of the configured range.
+     * Version directories that are not older are only logged: a newer one shows that the given version is outdated.
+     *
+     * @param hrefs links of the component's directory index
+     * @param cli the component
+     * @param version the version to keep
+     * @return source release files or, for components with one directory per version, version directories
+     */
+    List<String> findOld(List<String> hrefs, ConfigurationLineInfo cli, String version) {
+        boolean versionDirectories = cli.isSrcBin() || cli.isSrcNative();
+        Pattern pattern =
+                Pattern.compile(versionDirectories ? "^([0-9][^/]*)/$" : getSourceReleasePattern(cli.getArtifactId()));
+        String latest = versionDirectories ? version + "/" : cli.getSourceReleaseFilename(version, true);
 
-        String sourceReleaseFilename = cli.getSourceReleaseFilename(version, true);
-        Pattern sourceReleasePattern = Pattern.compile(getSourceReleasePattern(cli.getArtifactId()));
-
-        List<String> retrievedOldFiles = new LinkedList<>();
-        for (Element e : links) {
-            String retrievedFile = e.attr("href");
-            Matcher m = sourceReleasePattern.matcher(retrievedFile);
-            if (m.matches()) {
-                if (cli.getVersionRange() != null) {
-                    // check version range
-                    String retrievedVersion = m.group(1);
-                    if (!cli.getVersionRange().containsVersion(new DefaultArtifactVersion(retrievedVersion))) {
-                        // ignore version not in range
-                        continue;
-                    }
-                }
-                if (!retrievedFile.startsWith(sourceReleaseFilename)) {
-                    retrievedOldFiles.add(retrievedFile);
-                }
+        List<String> old = new LinkedList<>();
+        for (String href : hrefs) {
+            Matcher m = pattern.matcher(href);
+            if (!m.matches() || href.startsWith(latest)) {
+                continue;
             }
+            if (cli.getVersionRange() != null
+                    && !cli.getVersionRange().containsVersion(new DefaultArtifactVersion(m.group(1)))) {
+                // ignore version not in range
+                continue;
+            }
+            if (versionDirectories
+                    && new DefaultArtifactVersion(m.group(1)).compareTo(new DefaultArtifactVersion(version)) >= 0) {
+                getLog().warn(cli.getArtifactId() + " " + m.group(1) + " is not older than the checked version "
+                        + version);
+                continue;
+            }
+            old.add(versionDirectories ? m.group(1) : href);
         }
+        return old;
+    }
+
+    private List<String> checkContainsOld(String url, ConfigurationLineInfo cli, String version) throws IOException {
+        List<String> retrievedOldFiles = findOld(selectLinks(url).eachAttr("href"), cli, version);
 
         if (!retrievedOldFiles.isEmpty()) {
             // write the following output in red so it's more readable in jenkins console
@@ -650,10 +671,9 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
     /** {@inheritDoc} */
     @Override
     protected void checkArtifact(ConfigurationLineInfo configLine, String version) throws MavenReportException {
+        CheckSourceReleaseResult result = new CheckSourceReleaseResult(configLine, version);
+        results.add(result);
         try {
-            CheckSourceReleaseResult result = new CheckSourceReleaseResult(configLine, version);
-            results.add(result);
-
             // central
             if (!configLine.isNoCentral()) {
                 String centralUrl = configLine.getVersionnedFolderURL(repoBaseUrl, version);
@@ -674,9 +694,16 @@ public class DistCheckSourceReleaseReport extends AbstractDistCheckReport {
             String svnDistUrl = svnDistAreaUrl + distPath;
             result.setMissingDistSourceRelease(checkDirectoryIndex(distUrl, configLine, version, true));
             result.setMissingSvnDistSourceRelease(checkDirectoryIndex(svnDistUrl, configLine, version, true));
-            result.setDistOlderSourceRelease(checkContainsOld(distUrl, configLine, version));
+            result.setDistOlderSourceRelease(
+                    checkContainsOld(distributionAreaUrl + configLine.getDirectory(), configLine, version));
         } catch (IOException ex) {
-            throw new MavenReportException(ex.getMessage(), ex);
+            // only this check is incomplete: keep the results of the others
+            result.setDistOlderFailure("Older versions not checked: " + ex.getMessage());
+            addErrorLine(
+                    configLine,
+                    version,
+                    ignoreDistFailures,
+                    "Older versions of " + configLine.getArtifactId() + " not checked: " + ex.getMessage());
         }
     }
 }
