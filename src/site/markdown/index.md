@@ -22,11 +22,13 @@ About dist-tool-plugin
 
 The dist-tool-plugin checks that [Maven release process][6] has been fully applied across every artifact, as listed in [configuration file][4].
 
-Results are displayed in 5 reports:
+Results are displayed in 6 reports:
 
 * [Check Source Release][2] report, for checks about artifacts [source release publication][5],
 
 * [Check Sites][1] report, for checks about documentation sites associated to artifacts,
+
+* [Check Site Archives][14] report, for checks about outdated archives of these documentation sites,
 
 * [Check Index page][3] report, for checks about index pages,
 
@@ -68,3 +70,4 @@ _Powered by [QuickPerf](https://github.com/quick-perf/)_
 [11]: ./dist-tool-memory-check.html
 [12]: ./dist-tool-milestones.html
 [13]: ./dist-tool-check-team-list.html
+[14]: ./dist-tool-check-site-archives.html
