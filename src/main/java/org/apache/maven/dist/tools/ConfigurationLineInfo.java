@@ -226,10 +226,10 @@ public class ConfigurationLineInfo {
 
     /**
      * Release date of the checked version, i.e. the <code>Last-Modified</code> date of its POM in the repository.
-     * This is the date when the release was staged, before the vote started.
+     * This is the date when the release was staged, before the vote started. For artifacts not published to Maven
+     * Central it is the date from the release catalog.
      *
-     * @return the release date, or <code>null</code> if it is not known (e.g. for artifacts not published to
-     *         Maven Central)
+     * @return the release date, or <code>null</code> if it is not known
      */
     public LocalDate getReleaseDate() {
         return releaseDate;
